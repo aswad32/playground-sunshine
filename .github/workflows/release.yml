@@ -20,6 +20,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Verify tagged workflow source is on main
+        run: |
+          commit="$(git rev-parse HEAD)"
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$commit" == "$GITHUB_WORKFLOW_SHA" ]]
+          git merge-base --is-ancestor "$commit" origin/main
+
       - uses: pnpm/action-setup@v4
         with:
           version: 10

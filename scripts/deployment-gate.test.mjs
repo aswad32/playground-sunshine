@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { verifyEvent, verifiedUrl } from './deployment-gate.mjs'
+import { verifyEvent, verifiedUrl, verifyWorkflowIdentity } from './deployment-gate.mjs'
 import { smokeRoutes, discoverRoutes } from './smoke-test.mjs'
 
 const sha = '163ef9858dd5ea665e5dbf9d371cedb02eeb12e1'
@@ -76,4 +76,12 @@ test('release evidence requires exact deployment, commit, trusted event and non-
   assert.equal(successfulSmoke({ ...run, head_sha: 'a'.repeat(40) }, [job], deployment, status), false)
   assert.equal(successfulSmoke({ ...run, actor: {} }, [job], deployment, status), false)
   assert.equal(successfulSmoke({ ...run, created_at: '2026-12-23T07:16:00Z' }, [job], deployment, status), false)
+})
+
+test('deployment smoke source must match the immutable deployed SHA', () => {
+  verifyWorkflowIdentity(sha, sha, sha, sha)
+  const other = 'a'.repeat(40)
+  for (const input of [[sha, other, sha, sha], [sha, sha, other, sha], [sha, sha, sha, other], ['main', 'main', 'main', 'main']]) {
+    assert.throws(() => verifyWorkflowIdentity(...input))
+  }
 })

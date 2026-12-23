@@ -20,9 +20,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/heads/develop
+          ref: ${{ github.workflow_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify immutable workflow source and branch ancestry
+        env:
+          DEPLOY_SHA: ${{ github.event.deployment.sha }}
+          DEPLOY_ENV: ${{ github.event.deployment.environment }}
+        run: |
+          [[ "$DEPLOY_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$DEPLOY_SHA" == "$GITHUB_SHA" && "$DEPLOY_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$DEPLOY_SHA" ]]
+          case "$DEPLOY_ENV" in
+            Preview) branch=develop ;;
+            Production) branch=main ;;
+            *) exit 1 ;;
+          esac
+          git merge-base --is-ancestor "$DEPLOY_SHA" "origin/$branch"
 
       - uses: actions/setup-node@v4
         with:

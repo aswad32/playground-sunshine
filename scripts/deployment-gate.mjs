@@ -38,6 +38,12 @@ export function verifyEvent(event, repository, sha) {
   return { url, sha, branch }
 }
 
+export function verifyWorkflowIdentity(deploymentSha, eventSha, workflowSha, checkedOutSha) {
+  assert(isSha(deploymentSha) && deploymentSha === eventSha &&
+    deploymentSha === workflowSha && deploymentSha === checkedOutSha,
+    'Deployment, event, workflow source and checkout must match the same immutable SHA')
+}
+
 function checkedOutOnBranch(sha, branch) {
   assert(isSha(sha) && ['develop', 'main'].includes(branch), 'Invalid branch/SHA')
   execFileSync('git', ['merge-base', '--is-ancestor', sha, `origin/${branch}`], { stdio: 'ignore' })
@@ -46,6 +52,8 @@ function checkedOutOnBranch(sha, branch) {
 async function main() {
   const event = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8'))
   const deployment = verifyEvent(event, process.env.GITHUB_REPOSITORY, process.env.GITHUB_SHA)
+  const checkedOutSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  verifyWorkflowIdentity(deployment.sha, process.env.GITHUB_SHA, process.env.GITHUB_WORKFLOW_SHA, checkedOutSha)
   checkedOutOnBranch(deployment.sha, deployment.branch)
   // Read the deployed commit's route names as data without executing its code.
   const files = execFileSync('git', ['ls-tree', '-r', '--name-only', deployment.sha, 'app/pages/tools/'], { encoding: 'utf8' }).trim().split('\n')
