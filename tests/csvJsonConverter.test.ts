@@ -57,6 +57,45 @@ describe('jsonToCsv', () => {
     expect(lines[2]).toContain('Bob')
   })
 
+  it('preserves fields introduced by later rows and empty cells for missing or null values', () => {
+    const { output, error } = jsonToCsv('[{"name":"Alice"},{"name":"Bob","city":"Paris"},{"city":null,"name":"Carol"}]')
+    expect(error).toBeNull()
+    expect(output).toBe('name,city\r\nAlice,\r\nBob,Paris\r\nCarol,')
+  })
+
+  it('serializes nested values as JSON inside correctly escaped CSV cells', () => {
+    const { output, error } = jsonToCsv('[{"metadata":{"nested":true},"tags":["a","b"],"active":false,"count":0}]')
+    expect(error).toBeNull()
+    expect(output).toBe('metadata,tags,active,count\r\n"{""nested"":true}","[""a"",""b""]",false,0')
+  })
+
+  it('quotes commas, quotes, and newlines in later fields', () => {
+    const { output, error } = jsonToCsv(JSON.stringify([{ name: 'Alice' }, { name: 'Bob', note: 'Hello, "world"\nNext line' }]))
+    expect(error).toBeNull()
+    expect(output).toBe('name,note\r\nAlice,\r\nBob,"Hello, ""world""\nNext line"')
+  })
+
+  it('does not emit inherited properties for absent fields', () => {
+    const { output, error } = jsonToCsv('[{"__proto__":"safe","constructor":"first","toString":"text"},{"name":"Bob"}]')
+    expect(error).toBeNull()
+    expect(output).toBe('__proto__,constructor,toString,name\r\nsafe,first,text,\r\n,,,Bob')
+  })
+
+  it.each(['[null]', '[1]', '[true]', '["text"]', '[[]]', '[{"name":"Alice"},null]'])(
+    'rejects non-object rows without partial output: %s',
+    (input) => {
+      const { output, error } = jsonToCsv(input)
+      expect(output).toBe('')
+      expect(error).toContain('must be an object')
+    },
+  )
+
+  it('rejects rows with no fields when there are no CSV columns', () => {
+    const { output, error } = jsonToCsv('[{},{}]')
+    expect(output).toBe('')
+    expect(error).toContain('at least one field')
+  })
+
   it('returns error for invalid JSON', () => {
     const { error } = jsonToCsv('{not valid')
     expect(error).not.toBeNull()
