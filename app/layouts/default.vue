@@ -48,22 +48,25 @@ const currentTool = computed(() =>
 
     <!-- Footer -->
     <footer class="border-t border-gray-200 bg-white">
-      <div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between text-sm text-gray-400">
-        <div class="flex items-center gap-4">
-          <span>© {{ new Date().getFullYear() }} Playground Sunshine. Open source and free to use.</span>
+      <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4 text-sm text-gray-500">
+        <div class="space-y-1">
+          <p>© {{ new Date().getFullYear() }} Playground Sunshine. Open source and free to use.</p>
+          <p>A Core Tenant Labs community project</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <NuxtLink to="/privacy" class="hover:text-gray-700 transition-colors">Privacy Policy</NuxtLink>
           <NuxtLink to="/terms" class="hover:text-gray-700 transition-colors">Terms of Use</NuxtLink>
+          <a
+            href="https://github.com/aswad32/playground-sunshine"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex items-center gap-1.5 hover:text-gray-700 transition-colors"
+            aria-label="View source on GitHub"
+          >
+            <Github class="w-4 h-4" />
+            <span>GitHub</span>
+          </a>
         </div>
-        <a
-          href="https://github.com/aswad32/playground-sunshine"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="flex items-center gap-1.5 hover:text-gray-700 transition-colors"
-          aria-label="View source on GitHub"
-        >
-          <Github class="w-4 h-4" />
-          <span>GitHub</span>
-        </a>
       </div>
     </footer>
   </div>

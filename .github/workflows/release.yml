@@ -8,9 +8,24 @@ jobs:
   lint-test:
     name: Lint & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify tagged workflow source is on main
+        run: |
+          commit="$(git rev-parse HEAD)"
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$commit" == "$GITHUB_WORKFLOW_SHA" ]]
+          git merge-base --is-ancestor "$commit" origin/main
 
       - uses: pnpm/action-setup@v4
         with:
@@ -27,70 +42,17 @@ jobs:
       - name: Run tests
         run: pnpm test
 
-  deploy-production:
-    name: Deploy to Vercel Production
-    needs: lint-test
-    runs-on: ubuntu-latest
-    outputs:
-      production-url: ${{ steps.deploy.outputs.url }}
+      - name: Verify static build
+        run: pnpm generate
 
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Vercel CLI
-        run: pnpm add -g vercel@latest
-
-      - name: Pull Vercel environment
-        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Require smoke evidence for exact tagged main commit
+        run: node scripts/release-evidence.mjs
         env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
-      - name: Build
-        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
-      - name: Deploy
-        id: deploy
-        run: echo "url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
-  smoke-production:
-    name: Smoke Test Production
-    needs: deploy-production
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Smoke test all routes
-        run: node scripts/smoke-test.mjs
-        env:
-          BASE_URL: ${{ needs.deploy-production.outputs.production-url }}
+          GH_TOKEN: ${{ github.token }}
 
   create-release:
     name: Create GitHub Release
-    needs: smoke-production
+    needs: lint-test
     runs-on: ubuntu-latest
     permissions:
       contents: write

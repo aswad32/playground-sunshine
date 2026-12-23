@@ -1,0 +1,47 @@
+name: Deployment Smoke
+
+on: deployment_status
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: >-
+      github.repository == 'aswad32/playground-sunshine' &&
+      github.event.deployment_status.state == 'success' &&
+      github.event.sender.id == 35613825 &&
+      github.event.deployment.creator.id == 35613825 &&
+      github.event.deployment_status.creator.id == 35613825 &&
+      (github.event.deployment.environment == 'Preview' || github.event.deployment.environment == 'Production')
+    name: Smoke ${{ github.event.deployment.environment }} (${{ github.event.deployment.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify immutable workflow source and branch ancestry
+        env:
+          DEPLOY_SHA: ${{ github.event.deployment.sha }}
+          DEPLOY_ENV: ${{ github.event.deployment.environment }}
+        run: |
+          [[ "$DEPLOY_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$DEPLOY_SHA" == "$GITHUB_SHA" && "$DEPLOY_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$DEPLOY_SHA" ]]
+          case "$DEPLOY_ENV" in
+            Preview) branch=develop ;;
+            Production) branch=main ;;
+            *) exit 1 ;;
+          esac
+          git merge-base --is-ancestor "$DEPLOY_SHA" "origin/$branch"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate deployment event and smoke exact deployment
+        run: node scripts/deployment-gate.mjs

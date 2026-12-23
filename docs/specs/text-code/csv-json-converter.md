@@ -24,7 +24,7 @@ Convert CSV data to JSON and JSON arrays to CSV, directly in the browser. Handle
 
 - Converted result in a read-only textarea
 - For CSV → JSON: a formatted JSON array of objects, one object per row, keys from the header row
-- For JSON → CSV: a CSV string with a header row derived from the keys of the first object
+- For JSON → CSV: a CSV string with a header row containing the union of all object keys, in first-seen order
 
 ## Error Handling
 
@@ -36,7 +36,9 @@ Convert CSV data to JSON and JSON arrays to CSV, directly in the browser. Handle
   - If the input is not valid JSON, show: "This doesn't look like valid JSON. Make sure it's a JSON array of objects."
   - If the JSON is valid but not an array, show: "JSON → CSV conversion expects a JSON array of objects."
   - If the array is empty, show an empty CSV with no rows.
-  - Keys are derived from the first object; subsequent objects with extra keys are ignored for those fields.
+  - Every item in the array must be a non-null object (not an array or primitive). Otherwise, show an error with no partial output.
+  - If every object is empty, show an error that the objects must contain at least one field.
+  - Missing and null fields become empty cells; nested objects and arrays become compact JSON text in their cells. CSV does not preserve the original JSON types when converted back.
 
 ## Notes
 
@@ -59,6 +61,9 @@ description: 'Convert CSV to JSON or JSON to CSV directly in your browser — fr
 
 - Simple CSV with header row converts to correct JSON array
 - JSON array of objects converts to correct CSV with header row
+- All keys across rows become columns, including fields introduced by later objects; missing values stay empty
+- Nested values are serialized to compact JSON and escaped correctly
+- Non-object rows and arrays of empty objects show an error and no output
 - CSV with quoted fields containing commas parses correctly
 - CSV with missing fields in some rows fills with empty string
 - Invalid JSON input shows error

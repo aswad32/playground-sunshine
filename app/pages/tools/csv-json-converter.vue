@@ -5,7 +5,7 @@
       <h1 class="text-3xl font-bold text-gray-900">CSV ↔ JSON Converter</h1>
       <p class="mt-2 text-gray-600">
         Convert CSV to JSON or JSON to CSV directly in your browser. Handles quoted fields, commas
-        inside values, and complex structures.
+        inside values, and JSON arrays of objects. All object fields are included; nested objects and arrays become JSON text in CSV cells.
       </p>
     </div>
 
