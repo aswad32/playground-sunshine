@@ -59,7 +59,34 @@ export function jsonToCsv(input: string): ConversionResult {
     return { output: '', error: null }
   }
 
-  const result = Papa.unparse(parsed as object[])
+  const isObjectRow = (row: unknown): row is Record<string, unknown> =>
+    typeof row === 'object' && row !== null && !Array.isArray(row)
+
+  if (!parsed.every(isObjectRow)) {
+    return {
+      output: '',
+      error: 'Each item in the JSON array must be an object, not an array or primitive value.',
+    }
+  }
+
+  // Papa.unparse defaults to the first object's keys, dropping later-only fields.
+  const fields = [...new Set(parsed.flatMap(row => Object.keys(row)))]
+  if (fields.length === 0) {
+    return { output: '', error: 'The JSON objects must contain at least one field.' }
+  }
+
+  const data = parsed.map(row =>
+    fields.map(field => {
+      // Do not read inherited properties when a later row omits a field.
+      if (!Object.prototype.hasOwnProperty.call(row, field)) return ''
+      const value = row[field]
+      if (value === null) return ''
+      if (typeof value === 'object') return JSON.stringify(value)
+      return value
+    }),
+  )
+
+  const result = Papa.unparse({ fields, data })
   return { output: result, error: null }
 }
 
