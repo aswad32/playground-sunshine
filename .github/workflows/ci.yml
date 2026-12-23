@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches-ignore: [develop, main]
     tags-ignore: ['**']
   pull_request:
 
@@ -29,9 +28,12 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      - name: Validate deployment smoke scripts
+        run: node --test scripts/deployment-gate.test.mjs
+
   browser-build:
     name: Browser & Build
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
     # Playwright 1.59.1 supports Ubuntu 24.04, not ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -61,3 +63,6 @@ jobs:
 
       - name: Verify production build
         run: pnpm build
+
+      - name: Verify static deployment build
+        run: pnpm generate
