@@ -29,6 +29,20 @@ interface ResultInfo {
   outputBlob: Blob
 }
 const result = ref<ResultInfo | null>(null)
+let compressionId = 0
+
+function clearOutput() {
+  result.value = null
+  if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
+  outputUrl.value = null
+}
+
+function resetCompression() {
+  // A previous browser encode may still finish; it no longer owns this UI.
+  compressionId++
+  isProcessing.value = false
+  clearOutput()
+}
 
 function onFileChange(e: Event) {
   const target = e.target as HTMLInputElement
@@ -43,14 +57,12 @@ function onDrop(e: DragEvent) {
 
 function selectFile(picked: File | null) {
   if (!picked) return
+  resetCompression()
   if (!isSupported(picked)) {
     error.value = 'Please upload a JPEG, PNG, or WebP image.'
     return
   }
   error.value = null
-  result.value = null
-  if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
-  outputUrl.value = null
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
 
   file.value = picked
@@ -58,41 +70,49 @@ function selectFile(picked: File | null) {
 }
 
 async function compress() {
-  if (!file.value) return
+  const picked = file.value
+  if (!picked || isProcessing.value) return
+  const id = ++compressionId
   isProcessing.value = true
   error.value = null
-
-  if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
-  outputUrl.value = null
+  clearOutput()
 
   const w = targetWidth.value === '' ? undefined : Number(targetWidth.value)
   const h = targetHeight.value === '' ? undefined : Number(targetHeight.value)
 
-  const res = await compressImage({
-    file: file.value,
-    quality: quality.value / 100,
-    targetWidth: w,
-    targetHeight: h,
-    maintainAspectRatio: maintainAspectRatio.value,
-  })
+  try {
+    const res = await compressImage({
+      file: picked,
+      quality: quality.value / 100,
+      targetWidth: w,
+      targetHeight: h,
+      maintainAspectRatio: maintainAspectRatio.value,
+    })
+    if (id !== compressionId) return
 
-  isProcessing.value = false
+    if (res.error) {
+      error.value = res.error
+      return
+    }
+    if (!res.blob) throw new Error('Missing compressed image')
 
-  if (res.error) {
-    error.value = res.error
-    return
+    outputUrl.value = URL.createObjectURL(res.blob)
+    result.value = {
+      originalWidth: res.originalWidth,
+      originalHeight: res.originalHeight,
+      outputWidth: res.outputWidth,
+      outputHeight: res.outputHeight,
+      originalSize: res.originalSize,
+      outputSize: res.outputSize,
+      outputBlob: res.blob,
+    }
+  } catch {
+    if (id === compressionId) {
+      error.value = 'Unable to compress this image. Try another image or smaller dimensions.'
+    }
+  } finally {
+    if (id === compressionId) isProcessing.value = false
   }
-
-  result.value = {
-    originalWidth: res.originalWidth,
-    originalHeight: res.originalHeight,
-    outputWidth: res.outputWidth,
-    outputHeight: res.outputHeight,
-    originalSize: res.originalSize,
-    outputSize: res.outputSize,
-    outputBlob: res.blob!,
-  }
-  outputUrl.value = URL.createObjectURL(res.blob!)
 }
 
 function download() {
@@ -105,13 +125,11 @@ function download() {
 }
 
 function clear() {
+  resetCompression()
   file.value = null
   error.value = null
-  result.value = null
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   previewUrl.value = null
-  if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
-  outputUrl.value = null
   targetWidth.value = ''
   targetHeight.value = ''
   quality.value = 80
@@ -124,6 +142,7 @@ const savingsPercent = computed(() => {
 })
 
 onUnmounted(() => {
+  compressionId++
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
 })
