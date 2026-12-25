@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest'
-import { isSupported, formatBytes, compressImage, SUPPORTED_TYPES } from '../app/utils/imageCompressor'
+import { describe, it, expect } from 'vitest'
+import { isSupported, formatBytes, compressImage, getCenterCropRect, SUPPORTED_TYPES } from '../app/utils/imageCompressor'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -103,5 +103,57 @@ describe('SUPPORTED_TYPES', () => {
     expect(SUPPORTED_TYPES).toContain('image/jpeg')
     expect(SUPPORTED_TYPES).toContain('image/png')
     expect(SUPPORTED_TYPES).toContain('image/webp')
+  })
+})
+
+// ── Exact-size crop ────────────────────────────────────────────────────────────
+
+describe('getCenterCropRect', () => {
+  it('trims the top and bottom equally for a wider target', () => {
+    expect(getCenterCropRect(800, 800, 400, 100)).toEqual({
+      x: 0, y: 300, width: 800, height: 200,
+    })
+  })
+
+  it('trims the left and right equally for a taller target', () => {
+    expect(getCenterCropRect(800, 800, 100, 400)).toEqual({
+      x: 300, y: 0, width: 200, height: 800,
+    })
+  })
+
+  it('retains the entire image when the aspect ratios match', () => {
+    expect(getCenterCropRect(800, 400, 400, 200)).toEqual({
+      x: 0, y: 0, width: 800, height: 400,
+    })
+  })
+
+  it('uses a centered source rectangle with the target ratio for fractional geometry', () => {
+    const crop = getCenterCropRect(73, 47, 59, 61)
+    expect(crop.width / crop.height).toBeCloseTo(59 / 61)
+    expect(crop.x + crop.width / 2).toBeCloseTo(73 / 2)
+    expect(crop.y + crop.height / 2).toBeCloseTo(47 / 2)
+    expect(crop.width).toBeLessThanOrEqual(73)
+    expect(crop.height).toBeLessThanOrEqual(47)
+  })
+})
+
+describe('crop dimension validation', () => {
+  it.each([
+    [undefined, 100],
+    [100, undefined],
+    [0, 100],
+    [100, -1],
+    [100.5, 100],
+    [100, 99.9],
+    [Infinity, 100],
+    [100, NaN],
+    [Number.MAX_SAFE_INTEGER + 1, 100],
+  ])('rejects dimensions %s × %s before decoding', async (targetWidth, targetHeight) => {
+    const file = new File(['not decoded'], 'photo.jpg', { type: 'image/jpeg' })
+    const result = await compressImage({
+      file, quality: 0.8, targetWidth, targetHeight, maintainAspectRatio: true, cropToExactSize: true,
+    })
+    expect(result.blob).toBeNull()
+    expect(result.error).toBe('Enter both width and height as positive whole numbers to crop.')
   })
 })

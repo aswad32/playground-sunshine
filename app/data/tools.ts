@@ -207,8 +207,8 @@ const tools: Tool[] = [
   {
     name: 'Image Compressor / Resizer',
     route: '/tools/image-compressor',
-    description: 'Compress and resize JPEG, PNG, and WebP images in your browser. See before/after file size — no server upload.',
-    tags: ['image', 'compressor', 'resizer', 'jpeg', 'png', 'webp'],
+    description: 'Compress, resize, or center-crop JPEG, PNG, and WebP to an exact size in your browser — no server upload.',
+    tags: ['image', 'compressor', 'resizer', 'crop', 'jpeg', 'png', 'webp'],
     icon: 'Image',
     category: 'Images',
   },

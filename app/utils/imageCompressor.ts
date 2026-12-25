@@ -6,6 +6,7 @@ export interface CompressOptions {
   targetWidth?: number  // px, optional
   targetHeight?: number // px, optional
   maintainAspectRatio: boolean
+  cropToExactSize?: boolean
 }
 
 export interface CompressResult {
@@ -38,8 +39,20 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
+// Return the centered source rectangle that fills the target without stretching.
+export function getCenterCropRect(sourceWidth: number, sourceHeight: number, targetWidth: number, targetHeight: number) {
+  const scale = Math.max(targetWidth / sourceWidth, targetHeight / sourceHeight)
+  const width = Math.min(sourceWidth, targetWidth / scale)
+  const height = Math.min(sourceHeight, targetHeight / scale)
+  return { x: (sourceWidth - width) / 2, y: (sourceHeight - height) / 2, width, height }
+}
+
+function isPositivePixelCount(value: number | undefined): value is number {
+  return value !== undefined && Number.isSafeInteger(value) && value > 0
+}
+
 export async function compressImage(options: CompressOptions): Promise<CompressResult> {
-  const { file, quality, maintainAspectRatio } = options
+  const { file, quality, maintainAspectRatio, cropToExactSize = false } = options
 
   if (!isSupported(file)) {
     return {
@@ -56,6 +69,19 @@ export async function compressImage(options: CompressOptions): Promise<CompressR
 
   const targetW = options.targetWidth
   const targetH = options.targetHeight
+
+  if (cropToExactSize && (!isPositivePixelCount(targetW) || !isPositivePixelCount(targetH))) {
+    return {
+      blob: null,
+      originalWidth: 0,
+      originalHeight: 0,
+      outputWidth: 0,
+      outputHeight: 0,
+      originalSize: file.size,
+      outputSize: 0,
+      error: 'Enter both width and height as positive whole numbers to crop.',
+    }
+  }
 
   if (
     (targetW !== undefined && (targetW <= 0 || !Number.isFinite(targetW))) ||
@@ -82,7 +108,10 @@ export async function compressImage(options: CompressOptions): Promise<CompressR
     let outW = origW
     let outH = origH
 
-    if (targetW && targetH && !maintainAspectRatio) {
+    if (cropToExactSize && targetW && targetH) {
+      outW = targetW
+      outH = targetH
+    } else if (targetW && targetH && !maintainAspectRatio) {
       outW = targetW
       outH = targetH
     } else if (targetW && maintainAspectRatio) {
@@ -100,8 +129,17 @@ export async function compressImage(options: CompressOptions): Promise<CompressR
     const canvas = document.createElement('canvas')
     canvas.width = outW
     canvas.height = outH
+    // Canvas dimensions can be coerced by the browser; never report an inexact crop.
+    if (cropToExactSize && (canvas.width !== outW || canvas.height !== outH)) {
+      throw new Error('Canvas cannot represent the requested dimensions')
+    }
     const ctx = canvas.getContext('2d')!
-    ctx.drawImage(img, 0, 0, outW, outH)
+    if (cropToExactSize) {
+      const crop = getCenterCropRect(origW, origH, outW, outH)
+      ctx.drawImage(img, crop.x, crop.y, crop.width, crop.height, 0, 0, outW, outH)
+    } else {
+      ctx.drawImage(img, 0, 0, outW, outH)
+    }
 
     // Determine output MIME — PNG stays PNG, everything else becomes JPEG/WebP
     const outputType = file.type === 'image/png' ? 'image/png' : file.type
