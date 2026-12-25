@@ -5,7 +5,7 @@ import { compressImage, formatBytes, isSupported } from '~/utils/imageCompressor
 useSeoMeta({
   title: 'Image Compressor / Resizer - Playground Sunshine',
   description:
-    'Compress and resize JPEG, PNG, and WebP images directly in your browser. See before/after file size — no server upload required.',
+    'Compress, resize or center-crop JPEG, PNG, and WebP images to an exact size directly in your browser — no server upload required.',
 })
 
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -16,6 +16,7 @@ const quality = ref(80)
 const targetWidth = ref<number | ''>('')
 const targetHeight = ref<number | ''>('')
 const maintainAspectRatio = ref(true)
+const cropToExactSize = ref(false)
 const isProcessing = ref(false)
 const error = ref<string | null>(null)
 
@@ -29,6 +30,26 @@ interface ResultInfo {
   outputBlob: Blob
 }
 const result = ref<ResultInfo | null>(null)
+let compressionId = 0
+
+function clearOutput() {
+  result.value = null
+  if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
+  outputUrl.value = null
+}
+
+function resetCompression() {
+  // A previous browser encode may still finish; it no longer owns this UI.
+  compressionId++
+  isProcessing.value = false
+  clearOutput()
+}
+
+// A result belongs to the settings used to generate it, even during an encode.
+watch([quality, targetWidth, targetHeight, maintainAspectRatio, cropToExactSize], () => {
+  resetCompression()
+  error.value = null
+}, { flush: 'sync' })
 
 function onFileChange(e: Event) {
   const target = e.target as HTMLInputElement
@@ -43,14 +64,12 @@ function onDrop(e: DragEvent) {
 
 function selectFile(picked: File | null) {
   if (!picked) return
+  resetCompression()
   if (!isSupported(picked)) {
     error.value = 'Please upload a JPEG, PNG, or WebP image.'
     return
   }
   error.value = null
-  result.value = null
-  if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
-  outputUrl.value = null
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
 
   file.value = picked
@@ -58,41 +77,50 @@ function selectFile(picked: File | null) {
 }
 
 async function compress() {
-  if (!file.value) return
+  const picked = file.value
+  if (!picked || isProcessing.value) return
+  const id = ++compressionId
   isProcessing.value = true
   error.value = null
-
-  if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
-  outputUrl.value = null
+  clearOutput()
 
   const w = targetWidth.value === '' ? undefined : Number(targetWidth.value)
   const h = targetHeight.value === '' ? undefined : Number(targetHeight.value)
 
-  const res = await compressImage({
-    file: file.value,
-    quality: quality.value / 100,
-    targetWidth: w,
-    targetHeight: h,
-    maintainAspectRatio: maintainAspectRatio.value,
-  })
+  try {
+    const res = await compressImage({
+      file: picked,
+      quality: quality.value / 100,
+      targetWidth: w,
+      targetHeight: h,
+      maintainAspectRatio: maintainAspectRatio.value,
+      cropToExactSize: cropToExactSize.value,
+    })
+    if (id !== compressionId) return
 
-  isProcessing.value = false
+    if (res.error) {
+      error.value = res.error
+      return
+    }
+    if (!res.blob) throw new Error('Missing compressed image')
 
-  if (res.error) {
-    error.value = res.error
-    return
+    outputUrl.value = URL.createObjectURL(res.blob)
+    result.value = {
+      originalWidth: res.originalWidth,
+      originalHeight: res.originalHeight,
+      outputWidth: res.outputWidth,
+      outputHeight: res.outputHeight,
+      originalSize: res.originalSize,
+      outputSize: res.outputSize,
+      outputBlob: res.blob,
+    }
+  } catch {
+    if (id === compressionId) {
+      error.value = 'Unable to compress this image. Try another image or smaller dimensions.'
+    }
+  } finally {
+    if (id === compressionId) isProcessing.value = false
   }
-
-  result.value = {
-    originalWidth: res.originalWidth,
-    originalHeight: res.originalHeight,
-    outputWidth: res.outputWidth,
-    outputHeight: res.outputHeight,
-    originalSize: res.originalSize,
-    outputSize: res.outputSize,
-    outputBlob: res.blob!,
-  }
-  outputUrl.value = URL.createObjectURL(res.blob!)
 }
 
 function download() {
@@ -105,16 +133,15 @@ function download() {
 }
 
 function clear() {
+  resetCompression()
   file.value = null
   error.value = null
-  result.value = null
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   previewUrl.value = null
-  if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
-  outputUrl.value = null
   targetWidth.value = ''
   targetHeight.value = ''
   quality.value = 80
+  cropToExactSize.value = false
   if (fileInput.value) fileInput.value.value = ''
 }
 
@@ -124,6 +151,7 @@ const savingsPercent = computed(() => {
 })
 
 onUnmounted(() => {
+  compressionId++
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
 })
@@ -134,7 +162,7 @@ onUnmounted(() => {
     <!-- Header -->
     <div>
       <h1 class="text-2xl font-bold text-gray-900">Image Compressor / Resizer</h1>
-      <p class="mt-1 text-gray-500">Reduce image file size and resize dimensions directly in your browser.</p>
+      <p class="mt-1 text-gray-500">Reduce image file size, resize or crop to exact dimensions directly in your browser.</p>
     </div>
 
     <!-- Privacy note -->
@@ -217,10 +245,25 @@ onUnmounted(() => {
           <input
             v-model="maintainAspectRatio"
             type="checkbox"
-            class="rounded accent-indigo-600"
+            :disabled="cropToExactSize"
+            class="rounded accent-indigo-600 disabled:opacity-50"
           />
           Maintain aspect ratio
         </label>
+      </div>
+      <div>
+        <label class="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+          <input
+            v-model="cropToExactSize"
+            type="checkbox"
+            aria-describedby="crop-help"
+            class="rounded accent-indigo-600"
+          />
+          Crop to exact size
+        </label>
+        <p id="crop-help" class="mt-1 text-xs text-gray-500">
+          Preserves proportions by trimming opposite edges equally. Enter both width and height.
+        </p>
       </div>
 
       <!-- Action buttons -->

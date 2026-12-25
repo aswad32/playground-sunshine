@@ -52,15 +52,17 @@ Puzzle generation is delegated to the **Sudoku Generator** utility (`utils/sudok
 
 ## Timer
 
-- Show elapsed time (MM:SS) from first interaction
-- Pause/resume button
-- Timer stops on win
+- Show elapsed time (MM:SS) while a puzzle is active
+- Timer stops on win and resumes from the same elapsed time if the winning move is undone
+- Undo during an unfinished game does not interrupt the timer
+- A restored unfinished game resumes its saved elapsed time without counting time away from the page
+- A restored completed game keeps its final time and does not restart
 
 ## State Persistence
 
-- Save current game state to `localStorage` keyed by difficulty so the player can resume after a page reload
-- Only save if the game is in progress (not yet won)
-- Prompt "Resume previous game?" on load if a saved game exists
+- Save the current game state (including difficulty, board, pencil marks, elapsed time and completion) to `localStorage`
+- Automatically restore the current saved game after reload, unless a puzzle is supplied in the URL
+- Keep move history in memory; it is not restored after reload
 
 ## Layout
 
@@ -99,3 +101,7 @@ description: 'Play Sudoku directly in your browser — Easy, Medium, Hard, and E
 - Win detection does not trigger when conflicts remain
 - Move history undo restores previous cell value
 - Pencil marks are stored and cleared independently of cell values
+
+- Browser regression: unfinished game retains its board and resumes at one tick per second after reload
+- Browser regression: completed game remains stopped after reload
+- Browser regression: undoing the winning move resumes the clock, while ordinary undo does not interrupt it

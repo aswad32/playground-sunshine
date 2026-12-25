@@ -5,7 +5,7 @@ import { charSavings, jsonToToon, toonToJson, toPromptBlock } from '~/utils/json
 useSeoMeta({
   title: 'JSON ↔ TOON Converter - Playground Sunshine',
   description:
-    'Convert JSON to TOON (Token-Oriented Object Notation) and back — reduce LLM token costs with this free, in-browser converter.',
+    'Convert JSON to TOON (Token-Oriented Object Notation) and back, and compare character counts in your browser.',
 })
 
 // --- Example pre-fill ---
@@ -27,22 +27,46 @@ const EXAMPLE_TOON = (() => {
 })()
 
 // --- State ---
-type Direction = 'json-to-toon' | 'toon-to-json' | null
+type Direction = 'json-to-toon' | 'toon-to-json'
+type PairStatus = 'idle' | 'pending' | 'success' | 'error'
+type CopyKey = 'json' | 'toon' | 'prompt'
 
 const jsonText = ref(EXAMPLE_JSON)
 const toonText = ref(EXAMPLE_TOON)
-const direction = ref<Direction>('json-to-toon')
+const direction = ref<Direction | null>('json-to-toon')
+const pairStatus = ref<PairStatus>(EXAMPLE_TOON ? 'success' : 'idle')
 const jsonError = ref<string | null>(null)
 const toonError = ref<string | null>(null)
-const jsonErrorDetail = ref<string | undefined>(undefined)
 const toonErrorDetail = ref<string | undefined>(undefined)
 
 const { copy } = useClipboard()
-const copiedKey = ref<string | null>(null)
-async function copyWith(key: string, text: string) {
+const copiedKey = ref<CopyKey | null>(null)
+let copyTimer: ReturnType<typeof setTimeout>
+let copyRevision = 0
+
+const hasCurrentPair = computed(() => pairStatus.value === 'success')
+const canCopyJson = computed(() =>
+  !!jsonText.value && (direction.value === 'json-to-toon' || hasCurrentPair.value))
+const canCopyToon = computed(() =>
+  !!toonText.value && (direction.value === 'toon-to-json' || hasCurrentPair.value))
+const canUsePrompt = computed(() => hasCurrentPair.value && !!toonText.value.trim())
+
+function resetCopyFeedback() {
+  copyRevision++
+  clearTimeout(copyTimer)
+  copiedKey.value = null
+}
+
+async function copyWith(key: CopyKey, text: string) {
+  const allowed = key === 'json' ? canCopyJson.value
+    : key === 'toon' ? canCopyToon.value : canUsePrompt.value
+  if (!allowed) return
+  resetCopyFeedback()
+  const revision = copyRevision
   await copy(text)
+  if (revision !== copyRevision) return
   copiedKey.value = key
-  setTimeout(() => { copiedKey.value = null }, 1500)
+  copyTimer = setTimeout(() => { copiedKey.value = null }, 1500)
 }
 
 // --- Stats ---
@@ -50,7 +74,7 @@ const jsonChars = computed(() => jsonText.value.length)
 const toonChars = computed(() => toonText.value.length)
 
 const savings = computed(() => {
-  if (!jsonText.value || !toonText.value) return null
+  if (!hasCurrentPair.value || !jsonText.value || !toonText.value) return null
   return charSavings(jsonChars.value, toonChars.value)
 })
 
@@ -66,68 +90,81 @@ const savingsBadge = computed(() => {
 // --- Conversion ---
 let debounceTimer: ReturnType<typeof setTimeout>
 
-function convertJsonToToon() {
-  direction.value = 'json-to-toon'
-  clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(() => {
-    jsonError.value = null
-    jsonErrorDetail.value = undefined
-    if (!jsonText.value.trim()) {
-      toonText.value = ''
-      return
-    }
-    const result = jsonToToon(jsonText.value)
-    if (result.error) {
-      jsonError.value = result.error
-    } else {
-      toonText.value = result.value as string
-      toonError.value = null
-    }
-  }, 300)
+function resetErrors() {
+  jsonError.value = null
+  toonError.value = null
+  toonErrorDetail.value = undefined
 }
 
-function convertToonToJson() {
-  direction.value = 'toon-to-json'
+function editSource(from: Direction, event: Event) {
+  // Vue's v-model defers assignment during IME composition. Conversions and
+  // raw copying must still use the text visibly present in the edited field.
+  const value = (event.target as HTMLTextAreaElement).value
+  if (from === 'json-to-toon') jsonText.value = value
+  else toonText.value = value
+  startConversion(from)
+}
+
+function startConversion(from: Direction) {
   clearTimeout(debounceTimer)
+  resetCopyFeedback()
+  resetErrors()
+  direction.value = from
+  pairStatus.value = 'pending'
+
+  // The edited side is now the raw source. Never leave its previous result
+  // visible or copyable while waiting for a conversion of this new input.
+  if (from === 'json-to-toon') toonText.value = ''
+  else jsonText.value = ''
+
   debounceTimer = setTimeout(() => {
-    toonError.value = null
-    toonErrorDetail.value = undefined
-    if (!toonText.value.trim()) {
-      jsonText.value = ''
+    const input = from === 'json-to-toon' ? jsonText.value : toonText.value
+    if (!input.trim()) {
+      pairStatus.value = 'idle'
       return
     }
-    const result = toonToJson(toonText.value)
-    if (result.error) {
-      toonError.value = result.error
-      toonErrorDetail.value = result.detail
-    } else {
-      jsonText.value = result.value as string
-      jsonError.value = null
+
+    const result = from === 'json-to-toon' ? jsonToToon(input) : toonToJson(input)
+    if (result.error !== null) {
+      if (from === 'json-to-toon') {
+        jsonError.value = result.error
+      } else {
+        toonError.value = result.error
+        toonErrorDetail.value = result.detail
+      }
+      pairStatus.value = 'error'
+      return
     }
+
+    if (from === 'json-to-toon') toonText.value = result.value
+    else jsonText.value = result.value
+    pairStatus.value = 'success'
   }, 300)
 }
 
 function clear() {
   clearTimeout(debounceTimer)
+  resetCopyFeedback()
+  resetErrors()
   jsonText.value = ''
   toonText.value = ''
-  jsonError.value = null
-  toonError.value = null
   direction.value = null
+  pairStatus.value = 'idle'
 }
 
 function swap() {
-  clearTimeout(debounceTimer)
-  const toon = toonText.value
-  jsonText.value = ''
-  toonText.value = toon
-  jsonError.value = null
-  toonError.value = null
-  convertToonToJson()
+  if (!canUsePrompt.value) return
+  startConversion('toon-to-json')
 }
 
 const promptBlock = computed(() => toPromptBlock(toonText.value))
-const hasToon = computed(() => toonText.value.trim().length > 0)
+const isConverting = computed(() => pairStatus.value === 'pending'
+  && !!(direction.value === 'json-to-toon' ? jsonText.value : toonText.value).trim())
+
+onUnmounted(() => {
+  clearTimeout(debounceTimer)
+  resetCopyFeedback()
+})
 </script>
 
 <template>
@@ -143,8 +180,8 @@ const hasToon = computed(() => toonText.value.trim().length > 0)
           rel="noopener noreferrer"
           class="text-yellow-600 hover:underline"
         >TOON (Token-Oriented Object Notation)</a>
-        and back. TOON is a compact, human-readable format that uses ~40% fewer tokens than JSON —
-        ideal for LLM prompts and structured AI pipelines.
+        and back. TOON is a compact, human-readable format for structured AI prompts. Compare actual
+        character counts here; token savings vary by data and model tokenizer.
       </p>
     </header>
 
@@ -159,7 +196,7 @@ const hasToon = computed(() => toonText.value.trim().length > 0)
       </button>
       <button
         type="button"
-        :disabled="!hasToon"
+        :disabled="!canUsePrompt"
         class="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         @click="swap"
       >
@@ -173,21 +210,23 @@ const hasToon = computed(() => toonText.value.trim().length > 0)
       <!-- JSON panel -->
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">JSON</span>
+          <label for="toon-json-input" class="text-xs font-semibold text-gray-400 uppercase tracking-wider">JSON</label>
           <button
             type="button"
-            class="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+            :disabled="!canCopyJson"
+            class="text-xs text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             @click="copyWith('json', jsonText)"
           >
             {{ copiedKey === 'json' ? 'Copied!' : 'Copy JSON' }}
           </button>
         </div>
         <textarea
+          id="toon-json-input"
           v-model="jsonText"
           spellcheck="false"
           placeholder="Paste or type JSON here…"
           class="w-full h-80 rounded-xl border border-gray-200 bg-white px-3 py-3 font-mono text-sm text-gray-800 placeholder:text-gray-300 resize-y focus:border-yellow-400 focus:outline-none"
-          @input="convertJsonToToon"
+          @input="editSource('json-to-toon', $event)"
         />
         <div class="flex items-center justify-between min-h-[1.5rem]">
           <p
@@ -219,6 +258,7 @@ const hasToon = computed(() => toonText.value.trim().length > 0)
           v-else
           class="w-5 h-5 text-gray-300"
         />
+        <span v-if="isConverting" role="status" class="text-xs text-gray-500">Converting…</span>
         <!-- Savings badge -->
         <span
           v-if="savingsBadge"
@@ -232,11 +272,11 @@ const hasToon = computed(() => toonText.value.trim().length > 0)
       <!-- TOON panel -->
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">TOON</span>
+          <label for="toon-text-input" class="text-xs font-semibold text-gray-400 uppercase tracking-wider">TOON</label>
           <div class="flex items-center gap-3">
             <button
               type="button"
-              :disabled="!hasToon"
+              :disabled="!canCopyToon"
               class="text-xs text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               @click="copyWith('toon', toonText)"
             >
@@ -244,7 +284,7 @@ const hasToon = computed(() => toonText.value.trim().length > 0)
             </button>
             <button
               type="button"
-              :disabled="!hasToon"
+              :disabled="!canUsePrompt"
               class="text-xs font-medium text-yellow-600 hover:text-yellow-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               :title="'Copy as ```toon fenced block for LLM prompts'"
               @click="copyWith('prompt', promptBlock)"
@@ -254,11 +294,12 @@ const hasToon = computed(() => toonText.value.trim().length > 0)
           </div>
         </div>
         <textarea
+          id="toon-text-input"
           v-model="toonText"
           spellcheck="false"
           placeholder="TOON output appears here, or paste TOON to convert to JSON…"
           class="w-full h-80 rounded-xl border border-gray-200 bg-white px-3 py-3 font-mono text-sm text-gray-800 placeholder:text-gray-300 resize-y focus:border-yellow-400 focus:outline-none"
-          @input="convertToonToJson"
+          @input="editSource('toon-to-json', $event)"
         />
         <div class="flex items-center justify-between min-h-[1.5rem]">
           <div v-if="toonError" class="flex-1">
@@ -283,7 +324,7 @@ const hasToon = computed(() => toonText.value.trim().length > 0)
     <section class="mt-12 rounded-xl border border-gray-100 bg-gray-50 px-6 py-5 max-w-3xl">
       <h2 class="text-sm font-semibold text-gray-700 mb-2">What is TOON?</h2>
       <p class="text-sm text-gray-500 leading-relaxed">
-        TOON (Token‑Oriented Object Notation) is a compact, human‑readable encoding of the JSON data model. It uses YAML-style indentation for nested objects and CSV-style rows for uniform arrays. When applied to large, repetitive data sets—especially lists of similar objects—TOON can significantly reduce the number of characters compared to formatted JSON, although actual savings vary depending on the structure of the data. It is designed as a drop‑in alternative to JSON for LLM prompts, keeping the structure clear for models to follow while helping to shorten prompt length and reduce token usage.
+        TOON (Token‑Oriented Object Notation) is a compact, human‑readable encoding of the JSON data model. It uses YAML-style indentation for nested objects and CSV-style rows for uniform arrays. When applied to large, repetitive data sets—especially lists of similar objects—TOON can significantly reduce the number of characters compared to formatted JSON, although actual savings vary depending on the structure of the data. It is designed for structured LLM prompts. This tool compares characters, not model-specific token counts.
         Learn more at the
         <a
           href="https://github.com/toon-format/toon"

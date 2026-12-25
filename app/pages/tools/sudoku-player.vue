@@ -157,13 +157,9 @@ function loadSaved(): boolean {
 
 // ── Lifecycle ──────────────────────────────────────────────────────────────
 onMounted(() => {
-  const fromQuery = loadFromQuery()
-  if (!fromQuery) {
-    const restored = loadSaved()
-    if (!restored) newPuzzle()
-  } else {
-    startTimer()
-  }
+  if (loadFromQuery()) return
+  if (!loadSaved()) newPuzzle()
+  else if (!won.value) startTimer()
 })
 
 watch([board, notes, elapsed, won], save, { deep: true })
@@ -181,9 +177,11 @@ function pushHistory() {
 function undo() {
   const prev = history.value.pop()
   if (!prev) return
+  const wasWon = won.value
   board.value = prev.board
   notes.value = prev.notes
   won.value = false
+  if (wasWon) startTimer()
 }
 
 // ── Input handling ─────────────────────────────────────────────────────────
