@@ -199,7 +199,7 @@ const tools: Tool[] = [
   {
     name: 'JSON ↔ TOON Converter',
     route: '/tools/json-toon-converter',
-    description: 'Convert JSON to TOON (Token-Oriented Object Notation) and back — reduce LLM prompt token costs with this compact, lossless format.',
+    description: 'Convert JSON to TOON (Token-Oriented Object Notation) and back, and compare character counts locally.',
     tags: ['toon', 'json', 'converter', 'llm', 'token', 'ai'],
     icon: 'Sparkles',
     category: 'Text & Code',

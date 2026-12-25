@@ -2,7 +2,7 @@
 
 ## Goal
 
-Convert JSON to TOON (Token-Oriented Object Notation) and back, directly in the browser. TOON is a compact, human-readable encoding of the JSON data model designed to reduce LLM token costs — typically 20–60% fewer tokens than formatted JSON. This tool lets developers preview TOON output and verify lossless round-trips before adopting the format in their LLM pipelines.
+Convert JSON to TOON (Token-Oriented Object Notation) and back, directly in the browser. TOON is a compact, human-readable encoding of the JSON data model for LLM prompts. This tool lets developers preview conversions, compare actual character counts, and inspect round-trips. Token savings vary with the data and model tokenizer; this tool does not calculate token counts.
 
 ## Route
 
@@ -20,7 +20,7 @@ Text & Code
 
 ## What is TOON?
 
-TOON combines YAML-style indentation for nested objects with CSV-style tabular layout for uniform arrays of objects. It maps 1-to-1 with the JSON data model (no data loss on round-trip).
+TOON combines YAML-style indentation for nested objects with CSV-style tabular layout for uniform arrays of objects. It is an encoding of the JSON data model.
 
 Example — the same data in JSON vs TOON:
 
@@ -91,16 +91,16 @@ Both panels are editable. Editing the left converts JSON → TOON. Editing the r
 ## Actions
 
 - **Clear** — reset both panels and all state
-- **Copy JSON** — copy the left panel content
-- **Copy TOON** — copy the raw TOON string
+- **Copy JSON** — copy the non-empty current JSON source or successful generated JSON result
+- **Copy TOON** — copy the non-empty current TOON source or successful generated TOON result
 - **Copy as prompt block** — copy the TOON output wrapped in a fenced code block, ready to paste directly into an LLM prompt:
   ````
   ```toon
   <toon content here>
   ```
   ````
-  The TOON docs explicitly recommend this wrapping for LLM input. Only shown/enabled when the TOON panel has content.
-- **Swap** — move TOON output back to the JSON input to enable round-trip testing
+  The TOON docs explicitly recommend this wrapping for LLM input. Enabled only when the TOON panel contains non-blank text in a current successful conversion pair. Raw source text remains copyable even during conversion or after a syntax error.
+- **Swap** — use the current successful TOON result as input for reverse conversion, to enable round-trip testing. Disabled while conversion is pending, invalid, or empty.
 
 ---
 
@@ -112,7 +112,7 @@ Below each panel, show a compact stats line:
 1,234 chars
 ```
 
-Between the two panels (centred, below the direction indicator), show a **savings badge** when both panels have valid content:
+Between the two panels (centred, below the direction indicator), show a **savings badge** only when both non-empty panels belong to the same current successful conversion:
 
 | Condition | Badge style | Example text |
 |---|---|---|
@@ -135,19 +135,19 @@ Use character count as a practical size proxy. Do **not** add a tokenizer librar
 
 ### JSON → TOON (left panel edited)
 
-1. Parse the left panel as JSON on each debounced keystroke (~300ms).
-2. On success: call `encode(parsed)` and display the result in the right panel.
-3. On failure: show an inline error below the left panel. Right panel stays blank or shows the last valid output (prefer blank on first error).
+1. Immediately clear the previous TOON result, stale copy feedback, errors, and comparison on edit. Parse the left panel as JSON on each debounced keystroke (~300ms).
+2. On success: call `encode(parsed)` and display the result in the right panel; enable matched comparison and applicable copy actions.
+3. On failure: show an inline error below the left panel. The right panel remains blank and generated-result/prompt-block copying and Swap are disabled.
 
 ### TOON → JSON (right panel edited)
 
-1. Decode the right panel as TOON on each debounced keystroke (~300ms).
-2. On success: call `JSON.stringify(decoded, null, 2)` and display in the left panel.
-3. On failure: show an inline error below the right panel. Left panel stays blank or shows the last valid output.
+1. Immediately clear the previous JSON result, stale copy feedback, errors, and comparison on edit. Decode the right panel as TOON on each debounced keystroke (~300ms).
+2. On success: call `JSON.stringify(decoded, null, 2)` and display in the left panel; enable matched comparison and applicable copy actions.
+3. On failure: show an inline error below the right panel. The left panel remains blank. Raw TOON remains copyable, but prompt-block copying and Swap are disabled.
 
 ### Direction tracking
 
-Track which side was last edited by the user. The direction indicator updates accordingly. If both panels are empty, no direction is shown.
+Track which side was last edited by the user. The direction indicator updates accordingly. A new edit cancels the previous debounce even when switching direction; Clear cancels pending work and resets the direction. The most recent edited side is the raw input; read its actual textarea value even during IME composition.
 
 ---
 
@@ -162,7 +162,7 @@ Track which side was last edited by the user. The direction indicator updates ac
 
 ## Initial State / Examples
 
-On load (both panels empty), show placeholder text in both textareas:
+On load, show a matched example pair in both textareas:
 
 - Left: a short example JSON object (e.g. a 2-field `user` + a `tags` array + a `permissions` array of objects)
 - Right: the corresponding TOON output (pre-filled)
@@ -177,11 +177,17 @@ JSON and TOON data is processed entirely in the browser using the `@toon-format/
 
 ---
 
+## Accessibility
+
+Both editable textareas have associated labels. Conversion errors use an alert and pending conversion uses a status message. Disabled copy/Swap controls reflect result availability, not only color.
+
+---
+
 ## SEO
 
 ```
 title: 'JSON ↔ TOON Converter - Playground Sunshine'
-description: 'Convert JSON to TOON (Token-Oriented Object Notation) and back — reduce LLM token costs with this free, in-browser converter.'
+description: 'Convert JSON to TOON (Token-Oriented Object Notation) and back, and compare character counts in your browser.'
 ```
 
 Include a short explanatory paragraph on the page describing TOON, its purpose, and a link to the official project.
@@ -194,7 +200,7 @@ Include a short explanatory paragraph on the page describing TOON, its purpose, 
 {
   name: 'JSON ↔ TOON Converter',
   route: '/tools/json-toon-converter',
-  description: 'Convert JSON to TOON (Token-Oriented Object Notation) and back — reduce LLM prompt token costs with this compact, lossless format.',
+  description: 'Convert JSON to TOON (Token-Oriented Object Notation) and back, and compare character counts locally.',
   tags: ['toon', 'json', 'converter', 'llm', 'token', 'ai'],
   icon: 'Sparkles',
   category: 'Text & Code',
@@ -222,6 +228,8 @@ Test the utility wrapper (`utils/jsonToonConverter.ts`) rather than the library 
 
 The util file wraps `encode`/`decode` and adds error normalisation and the `toPromptBlock` helper so the page component stays clean.
 
+Browser regressions (`e2e/json-toon-converter.spec.ts`) verify immediate invalidation and valid → invalid → valid recovery in both directions, raw versus generated clipboard content, swap, direction changes during debounce, Clear cancelling pending conversion, and IME composition without stale output.
+
 ---
 
 ## Quality Checklist
@@ -236,7 +244,8 @@ The util file wraps `encode`/`decode` and adds error normalisation and the `toPr
 - [ ] Copy JSON button works
 - [ ] Copy TOON button works
 - [ ] Copy as prompt block wraps output in ```toon fenced block
-- [ ] Copy as prompt block is hidden/disabled when TOON panel is empty
+- [ ] Copy as prompt block and Swap are disabled when TOON is empty or the pair is not current and successful
+- [ ] Invalid or pending edits clear obsolete generated output and comparison; raw source remains copyable
 - [ ] Clear and Swap buttons work
 - [ ] Privacy note shown
 - [ ] SEO metadata set
