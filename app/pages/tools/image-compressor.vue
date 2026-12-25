@@ -5,7 +5,7 @@ import { compressImage, formatBytes, isSupported } from '~/utils/imageCompressor
 useSeoMeta({
   title: 'Image Compressor / Resizer - Playground Sunshine',
   description:
-    'Compress and resize JPEG, PNG, and WebP images directly in your browser. See before/after file size — no server upload required.',
+    'Compress, resize or center-crop JPEG, PNG, and WebP images to an exact size directly in your browser — no server upload required.',
 })
 
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -16,6 +16,7 @@ const quality = ref(80)
 const targetWidth = ref<number | ''>('')
 const targetHeight = ref<number | ''>('')
 const maintainAspectRatio = ref(true)
+const cropToExactSize = ref(false)
 const isProcessing = ref(false)
 const error = ref<string | null>(null)
 
@@ -43,6 +44,12 @@ function resetCompression() {
   isProcessing.value = false
   clearOutput()
 }
+
+// A result belongs to the settings used to generate it, even during an encode.
+watch([quality, targetWidth, targetHeight, maintainAspectRatio, cropToExactSize], () => {
+  resetCompression()
+  error.value = null
+}, { flush: 'sync' })
 
 function onFileChange(e: Event) {
   const target = e.target as HTMLInputElement
@@ -87,6 +94,7 @@ async function compress() {
       targetWidth: w,
       targetHeight: h,
       maintainAspectRatio: maintainAspectRatio.value,
+      cropToExactSize: cropToExactSize.value,
     })
     if (id !== compressionId) return
 
@@ -133,6 +141,7 @@ function clear() {
   targetWidth.value = ''
   targetHeight.value = ''
   quality.value = 80
+  cropToExactSize.value = false
   if (fileInput.value) fileInput.value.value = ''
 }
 
@@ -153,7 +162,7 @@ onUnmounted(() => {
     <!-- Header -->
     <div>
       <h1 class="text-2xl font-bold text-gray-900">Image Compressor / Resizer</h1>
-      <p class="mt-1 text-gray-500">Reduce image file size and resize dimensions directly in your browser.</p>
+      <p class="mt-1 text-gray-500">Reduce image file size, resize or crop to exact dimensions directly in your browser.</p>
     </div>
 
     <!-- Privacy note -->
@@ -236,10 +245,25 @@ onUnmounted(() => {
           <input
             v-model="maintainAspectRatio"
             type="checkbox"
-            class="rounded accent-indigo-600"
+            :disabled="cropToExactSize"
+            class="rounded accent-indigo-600 disabled:opacity-50"
           />
           Maintain aspect ratio
         </label>
+      </div>
+      <div>
+        <label class="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+          <input
+            v-model="cropToExactSize"
+            type="checkbox"
+            aria-describedby="crop-help"
+            class="rounded accent-indigo-600"
+          />
+          Crop to exact size
+        </label>
+        <p id="crop-help" class="mt-1 text-xs text-gray-500">
+          Preserves proportions by trimming opposite edges equally. Enter both width and height.
+        </p>
       </div>
 
       <!-- Action buttons -->
