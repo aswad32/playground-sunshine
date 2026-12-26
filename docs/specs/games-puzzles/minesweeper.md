@@ -119,4 +119,4 @@ The panel content is plain text / simple HTML inside the Vue component — no se
 
 - `pnpm test` covers the pure game logic.
 - `pnpm test:e2e e2e/minesweeper.spec.ts` covers direct entry, best-time updates, persistence, invalid and denied storage, and hydration.
-- After `pnpm generate`, run `PLAYWRIGHT_STATIC=1 pnpm test:e2e e2e/minesweeper.spec.ts` (Python 3 serves `.output/public` locally). This checks actual rendered HTML and browser behavior of the same static output deployed by Vercel. CI runs this focused test after static generation.
+- After `pnpm generate`, run `PLAYWRIGHT_STATIC=1 pnpm test:e2e e2e/minesweeper.spec.ts` (Python 3 serves `.output/public` locally). This checks actual rendered HTML and browser behavior of the same static output deployed by Vercel, including complete denial of the `localStorage` property. The development-mode test denies the game’s actual storage keys instead, because Nuxt DevTools accesses storage during its own initialization. Both verify that failed game reads and writes do not break gameplay. CI runs this focused test after static generation.

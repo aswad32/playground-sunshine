@@ -6,6 +6,13 @@ const intermediateKey = 'ps-minesweeper-best-intermediate'
 const expertKey = 'ps-minesweeper-best-expert'
 const customKey = 'ps-minesweeper-best-custom'
 const helpKey = 'ps-minesweeper-help-open'
+const staticBuild = process.env.PLAYWRIGHT_STATIC === '1'
+
+interface DeniedStorageAttempts {
+  reads: string[]
+  writes: string[]
+  deniedAccess: number
+}
 
 function monitorErrors(page: Page) {
   const errors: string[] = []
@@ -95,11 +102,37 @@ test('restores per-difficulty scores, ignores corruption, updates a win immediat
 test('denied storage does not break help, winning or returning to a difficulty', async ({ page }) => {
   const errors = monitorErrors(page)
   await deterministicGame(page)
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'localStorage', {
-      get() { throw new DOMException('Storage unavailable', 'SecurityError') },
-    })
-  })
+  await page.addInitScript(staticBuild => {
+    const attempts: DeniedStorageAttempts = { reads: [], writes: [], deniedAccess: 0 }
+    Object.defineProperty(window, '__minesweeperDeniedStorage', { value: attempts })
+    function denied(): never { throw new DOMException('Storage unavailable', 'SecurityError') }
+    // The real deploy has no Nuxt devtools. Exercise its complete storage
+    // denial, including an exception merely accessing the Storage property.
+    if (staticBuild) {
+      Object.defineProperty(window, 'localStorage', {
+        get() { attempts.deniedAccess++; return denied() },
+      })
+      return
+    }
+    // The development-only Nuxt devtools itself reads localStorage before the
+    // page mounts. Deny our actual storage keys without breaking its bootstrap.
+    const getItem = Storage.prototype.getItem
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.getItem = function(key) {
+      if (key.startsWith('ps-minesweeper-')) {
+        attempts.reads.push(key)
+        return denied()
+      }
+      return getItem.call(this, key)
+    }
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith('ps-minesweeper-')) {
+        attempts.writes.push(key)
+        return denied()
+      }
+      return setItem.call(this, key, value)
+    }
+  }, staticBuild)
   await page.goto(route)
   await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
   await page.getByRole('button', { name: 'How to play' }).click()
@@ -114,6 +147,17 @@ test('denied storage does not break help, winning or returning to a difficulty',
   await expect(best).toHaveCount(0)
   await page.getByRole('button', { name: 'Custom', exact: true }).click()
   await expect(best).toHaveText(score)
+  const attempts = await page.evaluate(() => (window as Window & {
+    __minesweeperDeniedStorage: DeniedStorageAttempts
+  }).__minesweeperDeniedStorage)
+  if (staticBuild) {
+    // Four score reads and help read, two help writes, plus win read/write.
+    expect(attempts.deniedAccess).toBeGreaterThanOrEqual(9)
+  } else {
+    expect(attempts.reads).toEqual(expect.arrayContaining([beginnerKey, intermediateKey, expertKey, customKey, helpKey]))
+    expect(attempts.writes.filter(key => key === helpKey)).toHaveLength(2)
+    expect(attempts.writes).toContain(customKey)
+  }
   expect(errors).toEqual([])
 })
 
