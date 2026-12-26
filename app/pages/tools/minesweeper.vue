@@ -82,19 +82,52 @@ const mineCounter = computed(() => activeConfig.value.mines - flagCount.value)
 
 function bestTimeKey(label: string) { return `ps-minesweeper-best-${label.toLowerCase()}` }
 
-function getBestTime(label: string): number | null {
-  const raw = localStorage.getItem(bestTimeKey(label))
-  return raw ? parseInt(raw, 10) : null
-}
+// Prerender and hydrate with the same empty record; only read storage after mount.
+const bestTimes = ref<Record<string, number>>({})
+const bestTime = computed(() => bestTimes.value[activeConfig.value.label] ?? null)
 
-function saveBestTime(label: string, time: number) {
-  const existing = getBestTime(label)
-  if (existing === null || time < existing) {
-    localStorage.setItem(bestTimeKey(label), String(time))
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    // Storage may be disabled or denied by browser privacy settings.
+    return null
   }
 }
 
-const bestTime = computed(() => getBestTime(activeConfig.value.label))
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Keep the current game's state usable even when persistence is unavailable.
+  }
+}
+
+function refreshBestTime(label: string) {
+  const raw = readStorage(bestTimeKey(label))
+  if (raw === null || !/^\d+$/.test(raw)) return
+  const time = Number(raw)
+  const current = bestTimes.value[label]
+  if (Number.isSafeInteger(time) && (current === undefined || time < current)) {
+    bestTimes.value[label] = time
+  }
+}
+
+function loadBestTimes() {
+  for (const label of [...PRESETS.map(preset => preset.label), 'Custom']) {
+    refreshBestTime(label)
+  }
+}
+
+function saveBestTime(label: string, time: number) {
+  // Another tab may have recorded a better score while this game was running.
+  refreshBestTime(label)
+  const existing = bestTimes.value[label]
+  if (existing === undefined || time < existing) {
+    bestTimes.value[label] = time
+    writeStorage(bestTimeKey(label), String(time))
+  }
+}
 
 // ── New game ───────────────────────────────────────────────────────────────
 
@@ -250,7 +283,7 @@ function cellLabel(row: number, col: number): string {
 const showHelp = ref(false)
 const HELP_KEY = 'ps-minesweeper-help-open'
 
-watch(showHelp, (v) => localStorage.setItem(HELP_KEY, String(v)))
+watch(showHelp, (v) => writeStorage(HELP_KEY, String(v)))
 
 // ── Flat cell list for rendering ───────────────────────────────────────────
 
@@ -261,8 +294,9 @@ const flatCells = computed(() =>
 // ── Initialise ─────────────────────────────────────────────────────────────
 
 onMounted(() => {
-  const stored = localStorage.getItem(HELP_KEY)
-  showHelp.value = stored === 'true'
+  loadBestTimes()
+  watch(() => activeConfig.value.label, refreshBestTime)
+  showHelp.value = readStorage(HELP_KEY) === 'true'
   newGame()
 })
 </script>

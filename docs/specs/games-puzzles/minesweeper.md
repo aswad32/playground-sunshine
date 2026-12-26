@@ -56,7 +56,7 @@ Custom: width 5–50, height 5–30, mines 1 – (width × height − 9).
 
 - Starts on first click, stops on win or loss
 - Displayed as seconds (e.g. `042`)
-- Best time per difficulty stored in `localStorage` and shown below the board
+- Best time per difficulty stored in `localStorage` and shown below the board. Read scores only after the page mounts; the prerendered board does not access browser storage. Scores update immediately on a new personal best and when switching difficulties. Invalid stored times are ignored; if storage is unavailable, scores remain usable in the current page but do not persist.
 
 ## Mine Counter
 
@@ -106,7 +106,7 @@ Suggested panel content:
 >
 > You win when every non-mine tile is revealed. You lose the moment you reveal a mine.
 
-The panel content is plain text / simple HTML inside the Vue component — no separate component needed.
+The panel content is plain text / simple HTML inside the Vue component — no separate component needed. If browser storage is unavailable, the panel still opens and closes normally.
 
 ## Implementation Notes
 
@@ -114,3 +114,9 @@ The panel content is plain text / simple HTML inside the Vue component — no se
 - Key exports: `placeMines(width, height, mineCount, safeCell)`, `computeNumbers(board)`, `floodReveal(board, cell)`, `checkWin(board)`
 - Page: `pages/tools/minesweeper.vue`
 - No external game library required; pure Vue 3 + CSS grid
+
+## Verification
+
+- `pnpm test` covers the pure game logic.
+- `pnpm test:e2e e2e/minesweeper.spec.ts` covers direct entry, best-time updates, persistence, invalid and denied storage, and hydration.
+- After `pnpm generate`, run `PLAYWRIGHT_STATIC=1 pnpm test:e2e e2e/minesweeper.spec.ts` (Python 3 serves `.output/public` locally). This checks actual rendered HTML and browser behavior of the same static output deployed by Vercel. CI runs this focused test after static generation.
