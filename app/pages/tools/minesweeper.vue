@@ -56,6 +56,7 @@ type GameStatus = 'idle' | 'playing' | 'won' | 'lost'
 const board = ref<Board>(createEmptyBoard(9, 9))
 const status = ref<GameStatus>('idle')
 const minesPlaced = ref(false)
+const isReady = ref(false)
 
 // ── Timer ──────────────────────────────────────────────────────────────────
 
@@ -298,11 +299,12 @@ onMounted(() => {
   watch(() => activeConfig.value.label, refreshBestTime)
   showHelp.value = readStorage(HELP_KEY) === 'true'
   newGame()
+  isReady.value = true
 })
 </script>
 
 <template>
-  <main class="max-w-3xl mx-auto px-4 py-10">
+  <main class="max-w-3xl mx-auto px-4 py-10" :aria-busy="!isReady">
     <!-- Title -->
     <div class="mb-6">
       <h1 class="text-3xl font-bold text-gray-900">Minesweeper</h1>
@@ -313,6 +315,7 @@ onMounted(() => {
     <div class="mb-6 border border-gray-200 rounded-xl overflow-hidden">
       <button
         class="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 transition-colors"
+        :disabled="!isReady"
         @click="showHelp = !showHelp"
       >
         <span>How to play</span>

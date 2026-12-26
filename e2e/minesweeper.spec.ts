@@ -55,6 +55,7 @@ test('direct route includes the prerendered heading and complete initial board',
   expect(html.match(/aria-label="Row \d+, Column \d+, hidden"/g)).toHaveLength(81)
   expect(html).not.toContain('Best time (Beginner):')
   await page.goto(route)
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
   await expect(page.getByRole('heading', { name: 'Minesweeper', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Row \d+, Column \d+, hidden$/ })).toHaveCount(81)
   await expect(page.getByText(/Best time \(/)).toHaveCount(0)
@@ -68,6 +69,7 @@ test('restores per-difficulty scores, ignores corruption, updates a win immediat
   await seedScores(page, { [beginnerKey]: '42', [intermediateKey]: '0', [expertKey]: '9oops', [customKey]: '999', [helpKey]: 'true' })
   await deterministicGame(page)
   await page.goto(route)
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
   await expect(page.getByText('Best time (Beginner): 42s')).toBeVisible()
   await expect(page.getByText('The board is a grid of covered tiles.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Intermediate', exact: true }).click()
@@ -99,6 +101,7 @@ test('denied storage does not break help, winning or returning to a difficulty',
     })
   })
   await page.goto(route)
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
   await page.getByRole('button', { name: 'How to play' }).click()
   await expect(page.getByText('The board is a grid of covered tiles.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'How to play' }).click()
@@ -119,6 +122,7 @@ test('a completed game does not overwrite a newer, faster stored score', async (
   await seedScores(page, { [beginnerKey]: '42' })
   await deterministicGame(page)
   await page.goto(route)
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
   await expect(page.getByText('Best time (Beginner): 42s')).toBeVisible()
   // With the seeded RNG and this safe first click, Row 1 Column 1 is an
   // isolated safe numbered cell, so it can be revealed to finish the game.
