@@ -67,3 +67,6 @@ jobs:
 
       - name: Verify static deployment build
         run: pnpm generate
+
+      - name: Verify generated Minesweeper page
+        run: PLAYWRIGHT_STATIC=1 pnpm test:e2e e2e/minesweeper.spec.ts
