@@ -15,29 +15,30 @@ const currentTool = computed(() =>
   <div class="min-h-screen flex flex-col">
     <!-- Top bar -->
     <header class="sticky top-0 z-50 bg-white border-b border-gray-200">
-      <div class="max-w-6xl mx-auto px-4 h-12 flex items-center gap-2 text-sm">
+      <div class="max-w-6xl mx-auto px-4 py-2 min-h-12 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 text-sm">
         <!-- Site name / home link -->
         <NuxtLink
           to="/"
-          class="font-semibold text-gray-900 hover:text-yellow-500 transition-colors shrink-0"
+          class="inline-flex items-center gap-2 font-semibold text-gray-900 hover:text-yellow-600 transition-colors shrink-0"
         >
-          Playground Sunshine ☀️
+          <img src="/favicon.svg" width="32" height="32" alt="" class="h-8 w-8" />
+          <span>Playground Sunshine</span>
         </NuxtLink>
 
         <!-- Breadcrumb — only on tool pages -->
-        <template v-if="isToolPage">
-          <ChevronRight class="w-4 h-4 text-gray-400 shrink-0" />
+        <nav v-if="isToolPage" aria-label="Breadcrumb" class="flex items-center gap-2 w-full min-w-0 sm:w-auto sm:flex-1">
+          <ChevronRight class="hidden sm:block w-4 h-4 text-gray-400 shrink-0" aria-hidden="true" />
           <NuxtLink
             to="/"
-            class="text-gray-500 hover:text-indigo-600 transition-colors"
+            class="text-gray-500 hover:text-indigo-600 transition-colors shrink-0"
           >
             All Tools
           </NuxtLink>
           <template v-if="currentTool">
-            <ChevronRight class="w-4 h-4 text-gray-400 shrink-0" />
-            <span class="text-gray-700 font-medium truncate">{{ currentTool.name }}</span>
+            <ChevronRight class="w-4 h-4 text-gray-400 shrink-0" aria-hidden="true" />
+            <span aria-current="page" class="text-gray-700 font-medium min-w-0 break-words">{{ currentTool.name }}</span>
           </template>
-        </template>
+        </nav>
       </div>
     </header>
 

@@ -36,13 +36,22 @@ useSeoMeta({
 
 <template>
   <main class="max-w-5xl mx-auto px-4 py-12">
-    <header class="mb-8 text-center">
-      <h1 class="text-4xl font-bold text-gray-900 mb-3">
-        Playground Sunshine ☀️
-      </h1>
-      <p class="text-lg text-gray-500">
-        Fast, free, privacy-friendly tools for developers. Everything runs in your browser.
-      </p>
+    <header class="mb-8 rounded-2xl border border-amber-100 bg-amber-50 px-5 py-5 text-center sm:px-8 sm:py-7 sm:flex sm:items-center sm:gap-6 sm:text-left">
+      <img
+        src="/sunshine-robot.svg"
+        alt=""
+        width="264"
+        height="188"
+        class="w-40 sm:w-56 lg:w-64 h-auto mx-auto sm:mx-0 sm:order-last sm:shrink-0"
+      />
+      <div class="flex-1 min-w-0">
+        <h1 class="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
+          Playground Sunshine
+        </h1>
+        <p class="text-lg text-gray-600">
+          Fast, free, privacy-friendly tools for developers. Everything runs in your browser.
+        </p>
+      </div>
     </header>
 
     <!-- Category pills -->
