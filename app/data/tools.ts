@@ -29,6 +29,14 @@ const tools: Tool[] = [
     category: 'Formatters',
   },
   {
+    name: 'JSON Lines Inspector',
+    route: '/tools/json-lines-inspector',
+    description: 'Check JSONL syntax, record counts, invalid line numbers and parsed structure locally.',
+    tags: ['jsonl', 'ndjson', 'json', 'inspector', 'syntax'],
+    icon: 'ListChecks',
+    category: 'Formatters',
+  },
+  {
     name: 'YAML Formatter',
     route: '/tools/yaml-formatter',
     description: 'Validate and format YAML with consistent 2-space indentation directly in your browser.',
