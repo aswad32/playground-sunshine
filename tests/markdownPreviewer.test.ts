@@ -74,3 +74,51 @@ describe('renderMarkdown', () => {
     expect(result.html).toContain('<blockquote>')
   })
 })
+
+describe('resource-free preview', () => {
+  it('preserves ordinary rendered Markdown in both representations', () => {
+    const { html, previewHtml } = renderMarkdown('# Heading\n\n**bold** and `code`\n\n[Example](https://example.com)\n\n| A | B |\n|---|---|\n| one | two |')
+    for (const output of [html, previewHtml]) {
+      expect(output).toContain('<h1>Heading</h1>')
+      expect(output).toContain('<strong>bold</strong>')
+      expect(output).toContain('<code>code</code>')
+      expect(output).toContain('href="https://example.com"')
+      expect(output).toContain('<table>')
+    }
+    expect(previewHtml).toContain('rel="noreferrer noopener"')
+  })
+
+  it('keeps sanitized resource links in explicit HTML export but uses text placeholders in preview', () => {
+    const result = renderMarkdown('![Alt text](https://probe.invalid/a.png)\n\n<img alt="Raw alt" srcset="https://probe.invalid/b.png 1x">')
+    expect(result.html).toContain('src="https://probe.invalid/a.png"')
+    expect(result.html).toContain('srcset="https://probe.invalid/b.png 1x"')
+    expect(result.previewHtml).toContain('[Image: Alt text (not loaded)]')
+    expect(result.previewHtml).toContain('[Image: Raw alt (not loaded)]')
+    expect(result.previewHtml).not.toMatch(/<img|src=|srcset=|probe\.invalid/)
+  })
+
+  it('strips active resource elements and attributes while preserving sanitized links and content', () => {
+    const { previewHtml } = renderMarkdown(
+      '<div style="background:url(https://probe.invalid/style)" data-extra="a">Text</div>\n\n' +
+      '<video poster="https://probe.invalid/poster"><source src="https://probe.invalid/movie"></video>\n\n' +
+      '<svg><image href="https://probe.invalid/svg"></image></svg>\n\n' +
+      '<input type="image" src="/__md-probe.png"><a href="https://example.com" ping="https://probe.invalid/ping" onclick="alert(1)">Link</a>\n\n' +
+      '<a href="javascript:alert(1)">unsafe</a>'
+    )
+    expect(previewHtml).toContain('<div>Text</div>')
+    expect(previewHtml).toContain('href="https://example.com"')
+    expect(previewHtml).toContain('>unsafe</a>')
+    expect(previewHtml).not.toMatch(/style=|data-extra|<video|<source|<svg|<image|<input|ping=|onclick|javascript:|probe\.invalid|__md-probe/)
+  })
+
+  it('uses plain task list status rather than activating user-supplied controls', () => {
+    const { previewHtml } = renderMarkdown('- [x] Done\n- [ ] Open')
+    expect(previewHtml).toContain('[x] Done')
+    expect(previewHtml).toContain('[ ] Open')
+    expect(previewHtml).not.toContain('<input')
+  })
+
+  it('does not create a preview for empty input', () => {
+    expect(renderMarkdown(' ').previewHtml).toBe('')
+  })
+})

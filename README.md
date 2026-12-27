@@ -26,6 +26,7 @@ A Core Tenant Labs community project.
 | Tool | Description |
 |---|---|
 | [JSON Formatter / Validator](https://www.playground-sunshine.dev/tools/json-formatter) | Format, validate, and minify JSON |
+| [JSON Lines Inspector](https://www.playground-sunshine.dev/tools/json-lines-inspector) | Check JSONL syntax, record counts and physical-line errors locally |
 | [SQL Formatter](https://www.playground-sunshine.dev/tools/sql-formatter) | Beautify SQL with dialect support (MySQL, PostgreSQL, SQLite, T-SQL) |
 | [Markdown Previewer](https://www.playground-sunshine.dev/tools/markdown-previewer) | Live Markdown → HTML preview with copy buttons |
 | [YAML Formatter / Validator](https://www.playground-sunshine.dev/tools/yaml-formatter) | Format and validate YAML with error highlighting |
