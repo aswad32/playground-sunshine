@@ -35,12 +35,14 @@ const { copy: copyHtml, copied: copiedHtml } = useClipboard()
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 const renderedHtml = ref('')
+const previewHtml = ref('')
 
 function renderDebounced() {
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
     const result = renderMarkdown(input.value)
     renderedHtml.value = result.html
+    previewHtml.value = result.previewHtml
   }, 150)
 }
 
@@ -48,6 +50,7 @@ function renderDebounced() {
 onMounted(() => {
   const result = renderMarkdown(input.value)
   renderedHtml.value = result.html
+  previewHtml.value = result.previewHtml
 })
 
 watch(input, () => {
@@ -57,6 +60,7 @@ watch(input, () => {
 function clear() {
   input.value = ''
   renderedHtml.value = ''
+  previewHtml.value = ''
   if (debounceTimer) clearTimeout(debounceTimer)
 }
 </script>
@@ -71,7 +75,8 @@ function clear() {
 
     <!-- Privacy note -->
     <div class="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-4 py-2">
-      Your Markdown is processed locally and never sent to a server.
+      Your Markdown is processed locally. The preview does not automatically load images or embedded resources.
+      Links can navigate when clicked. Copied HTML may include resource URLs that load when rendered elsewhere.
     </div>
 
     <!-- Action bar -->
@@ -123,10 +128,10 @@ function clear() {
       <div class="flex flex-col">
         <span class="block text-sm font-medium text-gray-700 mb-1">Preview</span>
         <div
-          v-if="renderedHtml"
+          v-if="previewHtml"
           class="flex-1 min-h-96 rounded-lg border border-gray-200 bg-white px-6 py-4 overflow-auto prose prose-sm max-w-none"
           aria-label="Rendered Markdown preview"
-          v-html="renderedHtml"
+          v-html="previewHtml"
         />
         <div
           v-else
