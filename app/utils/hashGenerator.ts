@@ -2,6 +2,25 @@ import md5 from 'js-md5'
 
 export type HashAlgorithm = 'MD5' | 'SHA-1' | 'SHA-256' | 'SHA-512'
 
+
+export const MAX_HASH_FILE_BYTES = 64 * 1024 * 1024
+
+const HEX_LENGTH: Record<HashAlgorithm, number> = {
+  MD5: 32, 'SHA-1': 40, 'SHA-256': 64, 'SHA-512': 128,
+}
+
+export function compareChecksum(expected: string, hash: string, algorithm: HashAlgorithm) {
+  const normalized = expected.trim().toLowerCase()
+  if (!normalized) return 'blank'
+  if (normalized.length !== HEX_LENGTH[algorithm] || !/^[0-9a-f]+$/.test(normalized)) return 'invalid'
+  if (!hash) return 'pending'
+  return normalized === hash.toLowerCase() ? 'match' : 'mismatch'
+}
+
+export function checksumLength(algorithm: HashAlgorithm): number {
+  return HEX_LENGTH[algorithm]
+}
+
 export interface HashResult {
   hash: string
   error: string | null
@@ -31,6 +50,7 @@ export async function hashText(input: string, algorithm: HashAlgorithm): Promise
 }
 
 export async function hashFile(file: File, algorithm: HashAlgorithm): Promise<HashResult> {
+  if (file.size > MAX_HASH_FILE_BYTES) return { hash: '', error: 'Choose a file of 64 MiB or less.' }
   try {
     const buffer = await file.arrayBuffer()
 
