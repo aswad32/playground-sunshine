@@ -39,7 +39,7 @@ Expert puzzles may take slightly longer to generate (up to ~1s on slow devices) 
 ## Output
 
 - The generated puzzle displayed in a read-only 9×9 grid (given cells filled, empty cells blank)
-- Difficulty badge and given-cell count shown (e.g. "Hard — 24 givens")
+- Difficulty badge and given-cell count shown (e.g. "Hard — 24 givens"). The badge reflects the generated puzzle; changing the selector sets the difficulty for the next Generate action without relabeling the current puzzle.
 - 81-character puzzle string in a copiable text field below the grid
 - "Play" and "Solve" action buttons
 
@@ -157,6 +157,8 @@ function isBoardComplete(board: Board): boolean     // all cells filled + valid
 ```
 
 ## Tests
+
+- Browser regression: selecting Easy while a Medium puzzle is displayed changes only the next-generation selection, not the puzzle badge, grid, string, or Play/Solve links. Generating again updates the badge and links to the new Easy puzzle.
 
 - Generated Easy puzzle has 36–46 givens
 - Generated Medium puzzle has 27–35 givens

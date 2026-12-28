@@ -58,8 +58,8 @@ const playerLink = computed(() =>
 )
 
 const difficultyLabel = computed(() => {
-  const d = selectedDifficulty.value
-  return d.charAt(0).toUpperCase() + d.slice(1)
+  const d = puzzle.value?.difficulty
+  return d ? d.charAt(0).toUpperCase() + d.slice(1) : ''
 })
 
 const difficultyColors: Record<Difficulty, string> = {
@@ -152,7 +152,7 @@ async function downloadPdf() {
           </div>
 
           <p class="mt-2 text-xs text-gray-400">
-            <span :class="['font-medium', difficultyColors[selectedDifficulty].split(' ')[0]]">
+            <span :class="['font-medium', difficultyColors[puzzle.difficulty].split(' ')[0]]">
               {{ difficultyLabel }}
             </span>
             — {{ puzzle.givens }} givens
