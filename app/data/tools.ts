@@ -127,8 +127,8 @@ const tools: Tool[] = [
   {
     name: 'Hash Generator',
     route: '/tools/hash-generator',
-    description: 'Generate MD5, SHA-1, SHA-256, and SHA-512 hashes from text or files directly in your browser.',
-    tags: ['hash', 'md5', 'sha256', 'sha512', 'crypto'],
+    description: 'Generate MD5, SHA-1, SHA-256, and SHA-512 hashes and compare expected checksums locally.',
+    tags: ['hash', 'md5', 'sha256', 'sha512', 'crypto', 'checksum'],
     icon: 'Hash',
     category: 'Generators',
   },
