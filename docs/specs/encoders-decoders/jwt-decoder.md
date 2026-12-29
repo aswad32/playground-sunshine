@@ -10,7 +10,7 @@ Decode a JWT (JSON Web Token) and display its header, payload, and signature in 
 
 ## Inputs
 
-- Textarea: raw JWT string (three dot-separated Base64url segments)
+- Textarea: raw JWT string (three dot-separated Base64url segments); input and Clear are disabled until mounted to avoid lost pre-hydration actions.
 
 ## Actions
 
@@ -46,4 +46,4 @@ Runs fully in the browser. The token is never sent to a server. Display a note w
 - Invalid Base64url encoding in payload shows a helpful error message
 - Empty input produces no output
 - Multilingual UTF-8 (including emoji), malformed UTF-8, non-object header/payload, nonnumeric and out-of-range `exp`, and expiry-at-now boundary
-- Chromium verifies Unicode display/copy, malformed-input recovery, and no input-triggered network requests
+- Chromium verifies Unicode display/copy, malformed-input recovery, no input-triggered network requests, and SSR controls remain disabled while client scripts are held before hydration.

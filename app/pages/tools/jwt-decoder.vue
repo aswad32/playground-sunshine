@@ -7,6 +7,8 @@ useSeoMeta({
   description: 'Decode a JWT token and inspect its header and payload directly in your browser with this free, privacy-friendly tool.',
 })
 
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 const input = ref('')
 const result = computed(() => decodeJwt(input.value))
 
@@ -32,7 +34,7 @@ const expiresLabel = computed(() => {
 </script>
 
 <template>
-  <main class="max-w-3xl mx-auto px-4 py-10">
+  <main class="max-w-3xl mx-auto px-4 py-10" :aria-busy="!mounted">
     <header class="mb-8">
       <h1 class="text-2xl font-bold text-gray-900 mb-1">JWT Decoder</h1>
       <p class="text-gray-500 text-sm">Decode a JWT token and inspect its contents without sending it anywhere.</p>
@@ -50,6 +52,7 @@ const expiresLabel = computed(() => {
       <textarea
         id="jwt-input"
         v-model="input"
+        :disabled="!mounted"
         placeholder="Paste your JWT here — eyJhbGci..."
         rows="4"
         class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 font-mono text-sm text-gray-800 placeholder:text-gray-400 focus:border-yellow-400 focus:outline-none resize-none"
@@ -59,6 +62,7 @@ const expiresLabel = computed(() => {
         <button
           type="button"
           class="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors"
+          :disabled="!mounted"
           @click="clear"
         >
           Clear
@@ -69,6 +73,7 @@ const expiresLabel = computed(() => {
     <!-- Error -->
     <p
       v-if="result.error"
+      id="jwt-decode-error"
       role="alert"
       aria-live="polite"
       class="mb-6 text-sm text-red-600"
@@ -113,7 +118,7 @@ const expiresLabel = computed(() => {
     </div>
 
     <!-- Decoded sections -->
-    <div v-if="result.header" class="flex flex-col gap-6">
+    <div v-if="result.header" id="jwt-decoded-claims" class="flex flex-col gap-6">
       <!-- Header -->
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between">
