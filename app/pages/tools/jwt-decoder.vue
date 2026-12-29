@@ -41,7 +41,7 @@ const expiresLabel = computed(() => {
     <!-- Security warning -->
     <div class="mb-6 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
       <ShieldOff :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
-      <span>Do not paste production tokens or secrets unless you fully trust this environment. This tool runs entirely in your browser.</span>
+      <span>Do not paste production tokens or secrets unless you fully trust this environment. This tool runs entirely in your browser. Decoded claims are unverified; this tool cannot establish token authenticity or validity.</span>
     </div>
 
     <!-- Input -->
@@ -84,7 +84,7 @@ const expiresLabel = computed(() => {
       aria-live="polite"
     >
       <AlertTriangle :size="16" class="shrink-0" aria-hidden="true" />
-      <span>This token expired on {{ expiresLabel }}.</span>
+      <span>The unverified expiry claim indicates expiration on {{ expiresLabel }}.</span>
     </div>
 
     <!-- Expiry info (not expired) -->
@@ -92,7 +92,16 @@ const expiresLabel = computed(() => {
       v-else-if="result.expiresAt"
       class="mb-6 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600"
     >
-      Expires: <span class="font-medium text-gray-800">{{ expiresLabel }}</span>
+      Unverified expiry claim: <span class="font-medium text-gray-800">{{ expiresLabel }}</span>
+    </div>
+
+    <!-- An expiry claim exists but cannot be interpreted -->
+    <div
+      v-else-if="result.invalidExpiry"
+      class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+      role="alert"
+    >
+      Invalid expiry claim: exp must be a finite Unix timestamp in seconds within the supported date range.
     </div>
 
     <!-- No expiry claim -->
@@ -100,7 +109,7 @@ const expiresLabel = computed(() => {
       v-else-if="result.header"
       class="mb-6 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500"
     >
-      No expiry information in this token.
+      No expiry information in the decoded payload.
     </div>
 
     <!-- Decoded sections -->
@@ -112,6 +121,7 @@ const expiresLabel = computed(() => {
           <button
             type="button"
             class="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+            aria-label="Copy decoded header"
             @click="copyHeader(formattedHeader)"
           >
             {{ copiedHeader ? 'Copied!' : 'Copy' }}
@@ -127,6 +137,7 @@ const expiresLabel = computed(() => {
           <button
             type="button"
             class="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+            aria-label="Copy decoded payload"
             @click="copyPayload(formattedPayload)"
           >
             {{ copiedPayload ? 'Copied!' : 'Copy' }}
