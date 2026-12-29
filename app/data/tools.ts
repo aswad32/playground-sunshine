@@ -127,8 +127,8 @@ const tools: Tool[] = [
   {
     name: 'Hash Generator',
     route: '/tools/hash-generator',
-    description: 'Generate MD5, SHA-1, SHA-256, and SHA-512 hashes from text or files directly in your browser.',
-    tags: ['hash', 'md5', 'sha256', 'sha512', 'crypto'],
+    description: 'Generate MD5, SHA-1, SHA-256, and SHA-512 hashes and compare expected checksums locally.',
+    tags: ['hash', 'md5', 'sha256', 'sha512', 'crypto', 'checksum'],
     icon: 'Hash',
     category: 'Generators',
   },
@@ -186,6 +186,14 @@ const tools: Tool[] = [
     description: 'Convert text between camelCase, PascalCase, snake_case, kebab-case, SCREAMING_SNAKE_CASE, and Title Case instantly.',
     tags: ['case', 'string', 'camelcase', 'snakecase', 'kebab', 'converter'],
     icon: 'CaseSensitive',
+    category: 'Text & Code',
+  },
+  {
+    name: 'Text Line Toolkit',
+    route: '/tools/text-line-toolkit',
+    description: 'Trim, remove blank or duplicate lines, and sort plain-text lists in your browser.',
+    tags: ['text', 'lines', 'list', 'trim', 'deduplicate', 'sort'],
+    icon: 'ListChecks',
     category: 'Text & Code',
   },
   {

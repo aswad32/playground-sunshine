@@ -45,7 +45,7 @@ A Core Tenant Labs community project.
 | Tool | Description |
 |---|---|
 | [UUID / NanoID Generator](https://www.playground-sunshine.dev/tools/uuid-nanoid-generator) | Generate UUID v4 and NanoID values with custom alphabet/length |
-| [Hash Generator](https://www.playground-sunshine.dev/tools/hash-generator) | MD5, SHA-1, SHA-256, SHA-512 hashes from text or files |
+| [Hash Generator](https://www.playground-sunshine.dev/tools/hash-generator) | MD5, SHA-1, SHA-256, SHA-512 hashes from text or files, with expected checksum comparison |
 | [Fake Data Generator](https://www.playground-sunshine.dev/tools/fake-data-generator) | Realistic fake names, emails, addresses — JSON, CSV, or plain list |
 | [QR Code Generator](https://www.playground-sunshine.dev/tools/qr-code-generator) | Turn any text or URL into a downloadable QR code |
 | [Password Generator](https://www.playground-sunshine.dev/tools/password-generator) | Generate strong random passwords with configurable rules |
@@ -62,6 +62,7 @@ A Core Tenant Labs community project.
 | [Regex Tester](https://www.playground-sunshine.dev/tools/regex-tester) | Test regex patterns with live match highlighting and capture groups |
 | [Text Diff Checker](https://www.playground-sunshine.dev/tools/text-diff-checker) | Compare two blocks of text line by line |
 | [String Case Converter](https://www.playground-sunshine.dev/tools/string-case-converter) | Convert text between camelCase, snake_case, PascalCase, and more |
+| [Text Line Toolkit](https://www.playground-sunshine.dev/tools/text-line-toolkit) | Trim, deduplicate, remove blanks, and sort plain-text lists |
 | [Word & Character Counter](https://www.playground-sunshine.dev/tools/word-counter) | Count words, characters, sentences, and reading time |
 | [CSV ↔ JSON Converter](https://www.playground-sunshine.dev/tools/csv-json-converter) | Convert CSV to JSON and JSON to CSV instantly |
 | [JSON ↔ TOON Converter](https://www.playground-sunshine.dev/tools/json-toon-converter) | Convert between JSON and the TOON human-readable data format |

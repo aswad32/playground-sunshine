@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { decodeJwt } from '../app/utils/jwtDecoder'
 
 // A JWT with payload: { sub: "1234567890", name: "John Doe", iat: 1516239022 }
@@ -71,5 +71,51 @@ describe('decodeJwt', () => {
   it('returns error for non-base64 segments', () => {
     const result = decodeJwt('not.valid.base64!!!')
     expect(result.error).toContain("doesn't look like a valid JWT")
+  })
+})
+
+const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+const token = (header: unknown, payload: unknown) => `${segment(header)}.${segment(payload)}.synthetic`
+
+describe('UTF-8 and unverified claim handling', () => {
+  it('preserves Unicode in header and payload, including literal replacement characters', () => {
+    const header = { alg: 'none', label: '中文' }
+    const payload = { name: 'Nur Aisyah 中文 ☀️', marker: '\uFFFD' }
+    expect(decodeJwt(token(header, payload))).toMatchObject({ header, payload, error: null, invalidExpiry: false })
+  })
+
+  it('rejects malformed UTF-8 with a fixed message', () => {
+    const invalid = Buffer.concat([Buffer.from('{"name":"secret-fixture-'), Buffer.from([0xc3, 0x28]), Buffer.from('"}')]).toString('base64url')
+    for (const t of [`${segment({})}.${invalid}.synthetic`, `${invalid}.${segment({})}.synthetic`]) {
+      const result = decodeJwt(t)
+      expect(result).toMatchObject({ header: null, payload: null, signature: '' })
+      expect(result.error).toBe("This doesn't look like a valid JWT. Make sure it has three dot-separated parts.")
+    }
+  })
+
+  it.each([null, [], 5, 'scalar', true])('rejects non-object header or payload: %j', invalid => {
+    for (const t of [token(invalid, {}), token({}, invalid)]) {
+      expect(decodeJwt(t)).toMatchObject({ header: null, payload: null, signature: '', error: expect.any(String) })
+    }
+  })
+
+  it.each([null, '1', {}, [], 1e100])('marks unusable exp claim: %j', exp => {
+    expect(decodeJwt(token({}, { exp }))).toMatchObject({ error: null, expiresAt: null, isExpired: false, invalidExpiry: true })
+  })
+
+  it('marks an overflowing parsed number without displaying an invalid date', () => {
+    const invalid = Buffer.from('{"exp":1e309}').toString('base64url')
+    expect(decodeJwt(`${segment({})}.${invalid}.synthetic`)).toMatchObject({ error: null, expiresAt: null, isExpired: false, invalidExpiry: true })
+  })
+
+  it('treats an expiry equal to the current time as expired, unlike a later one', () => {
+    const expired = 1700000000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(expired * 1000)
+    try {
+      expect(decodeJwt(token({}, { exp: expired })).isExpired).toBe(true)
+      expect(decodeJwt(token({}, { exp: expired + 0.5 })).isExpired).toBe(false)
+    } finally {
+      clock.mockRestore()
+    }
   })
 })

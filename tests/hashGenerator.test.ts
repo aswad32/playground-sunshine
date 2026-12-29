@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hashText } from '~/utils/hashGenerator'
+import { compareChecksum, checksumLength, hashFile, hashText, MAX_HASH_FILE_BYTES, type HashAlgorithm } from '~/utils/hashGenerator'
 
 // Known vectors
 // SHA-256("") = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
@@ -58,5 +58,42 @@ describe('hashText', () => {
     const a = await hashText('hello', 'SHA-256')
     const b = await hashText('hello!', 'SHA-256')
     expect(a.hash).not.toBe(b.hash)
+  })
+})
+
+describe('expected checksum comparison', () => {
+  it.each([
+    ['MD5', 32], ['SHA-1', 40], ['SHA-256', 64], ['SHA-512', 128],
+  ] as [HashAlgorithm, number][])('validates and compares %s hex', (algorithm, length) => {
+    const digest = 'ab'.repeat(length / 2)
+    expect(checksumLength(algorithm)).toBe(length)
+    expect(compareChecksum('  \n', digest, algorithm)).toBe('blank')
+    expect(compareChecksum('  ' + digest.toUpperCase() + '\n', digest, algorithm)).toBe('match')
+    expect(compareChecksum('0'.repeat(length), digest, algorithm)).toBe('mismatch')
+    expect(compareChecksum(digest, '', algorithm)).toBe('pending')
+    expect(compareChecksum(digest.slice(1), digest, algorithm)).toBe('invalid')
+    expect(compareChecksum('g' + digest.slice(1), digest, algorithm)).toBe('invalid')
+    expect(compareChecksum(digest.slice(0, 2) + ' ' + digest.slice(2), digest, algorithm)).toBe('invalid')
+    expect(compareChecksum('0x' + digest, digest, algorithm)).toBe('invalid')
+  })
+})
+
+describe('hashFile', () => {
+  it('hashes empty files rather than treating them as absent', async () => {
+    const file = { size: 0, arrayBuffer: async () => new ArrayBuffer(0) } as File
+    expect(await hashFile(file, 'SHA-256')).toEqual({
+      hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      error: null,
+    })
+  })
+
+  it('rejects oversize files before reading any bytes', async () => {
+    let read = false
+    const file = {
+      size: MAX_HASH_FILE_BYTES + 1,
+      arrayBuffer: async () => { read = true; return new ArrayBuffer(0) },
+    } as File
+    expect(await hashFile(file, 'SHA-256')).toEqual({ hash: '', error: 'Choose a file of 64 MiB or less.' })
+    expect(read).toBe(false)
   })
 })
