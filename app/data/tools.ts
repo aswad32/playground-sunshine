@@ -189,6 +189,14 @@ const tools: Tool[] = [
     category: 'Text & Code',
   },
   {
+    name: 'Text Line Toolkit',
+    route: '/tools/text-line-toolkit',
+    description: 'Trim, remove blank or duplicate lines, and sort plain-text lists in your browser.',
+    tags: ['text', 'lines', 'list', 'trim', 'deduplicate', 'sort'],
+    icon: 'ListChecks',
+    category: 'Text & Code',
+  },
+  {
     name: 'Word & Character Counter',
     route: '/tools/word-counter',
     description: 'Count words, characters, sentences, paragraphs, and reading time for any block of text — live as you type.',
