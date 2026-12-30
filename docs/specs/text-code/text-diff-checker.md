@@ -19,9 +19,9 @@ Both inputs accept any plain text content. No file size limit is enforced, but v
 
 ## Actions
 
-- **Compare** — compute the diff between the two inputs and display the result (auto-triggered on input change with debounce, or explicitly via a Compare button)
+- **Compare** — compute the diff between the two inputs and display the result (auto-triggered on input change after a 300 ms debounce; pending comparisons do not display or copy previous results)
 - **Swap** — swap the Original and Modified inputs
-- **Copy diff** — copy the diff output as plain text (unified diff format)
+- **Copy diff** — copy the current settled non-identical diff output as plain text with line prefixes; unavailable while pending or composing
 - **Clear** — reset both inputs and the diff output
 
 ## Output
@@ -47,6 +47,9 @@ An inline, line-by-line diff view displayed below the two input areas (or beside
 - If only one input has content, treat the other as an empty string and diff accordingly
 - Do not show raw error stack traces under any circumstances
 
+- Clear and Swap invalidate previous output immediately; text composition waits for composition end.
+- Clipboard errors show a fixed message; late completion cannot show success for a different comparison.
+
 ## Privacy
 
 Runs fully in the browser. Neither the Original nor the Modified text is ever sent to a server, logged, or stored. This should be clearly noted in a privacy notice on the page, as users may paste sensitive content such as configuration files or code.
@@ -67,3 +70,4 @@ Runs fully in the browser. Neither the Original nor the Modified text is ever se
 - Non-empty Original with empty Modified shows all lines as removed
 - Both inputs empty produces an empty diff
 - Diff summary count (additions/removals) is accurate
+- Chromium regression checks edit/Swap before debounce, copy of the latest output, composition, Clear, identical disabled state, no input-triggered requests and late clipboard feedback.

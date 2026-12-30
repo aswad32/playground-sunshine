@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { captureUnexpectedRequests } from './helpers/privacyRequests'
 
 const route = '/tools/json-lines-inspector'
 const marker = 'SYNTHETIC_PRIVATE_SENTINEL'
@@ -47,8 +48,7 @@ test('inspects CRLF, fixed physical-line diagnostics and explicit key disclosure
 test('actual chooser rejects corrupt UTF-8, BOM and oversized file; valid non-ASCII bytes stay local', async ({ page }) => {
   await openTool(page)
   await page.waitForLoadState('networkidle')
-  const requests: string[] = []
-  page.on('request', request => requests.push(request.url() + ' ' + (request.postData() ?? '')))
+  const requests = captureUnexpectedRequests(page, marker)
   const chooser = page.getByLabel('Open JSON Lines file')
   await chooser.setInputFiles({ name: 'good.jsonl', mimeType: 'text/plain', buffer: Buffer.from('"�(é"\nnull', 'utf8') })
   await expect(page.getByTestId('jsonl-parsed')).toHaveText('2')
