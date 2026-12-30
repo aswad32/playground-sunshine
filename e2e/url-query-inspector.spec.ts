@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { captureUnexpectedRequests } from './helpers/privacyRequests'
 
 const fixture = 'https://example.test/shop?edition=silver&edition=black&format=&flag&q=Kuala+Lumpur&symbol=%2B&caption=%26%3D#info?skip=x'
 
@@ -7,8 +8,8 @@ test('inspects ordered query pairs, copies current JSON only and never requests 
   await page.goto('/tools/url-query-inspector')
   await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false')
   await page.waitForLoadState('networkidle')
-  const requests: string[] = []
-  page.on('request', request => requests.push(request.url()))
+  const marker = 'sunshine-query-private-fixture-103'
+  const requests = captureUnexpectedRequests(page, marker)
   const input = page.getByLabel('HTTP(S) URL')
   const region = page.getByRole('region', { name: 'Query parameters' })
   const rows = region.locator('tbody tr')
@@ -33,6 +34,8 @@ test('inspects ordered query pairs, copies current JSON only and never requests 
     await expect(rows).toHaveCount(0)
     await expect(copy).toBeDisabled()
   }
+  await input.fill('https://example.test/?private=' + marker)
+  await expect(rows.locator('td').last()).toHaveText(marker)
   await input.fill('https://example.test/#fragment?x=y')
   await expect(region).toContainText('no query parameters')
   await expect(copy).toBeDisabled()
