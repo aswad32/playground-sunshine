@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
+import { captureUnexpectedRequests } from './helpers/privacyRequests'
 
 const sha = (algorithm: string, text: string) => createHash(algorithm).update(text).digest('hex')
 const output = (page: Page) => page.locator('#hash-output')
@@ -17,8 +18,8 @@ test('compares text checksum, validates hex, copies current digest and keeps inp
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await open(page)
   await page.waitForLoadState('networkidle')
-  const requests: string[] = []
-  page.on('request', request => requests.push(request.url()))
+  const marker = 'sunshine-hash-private-fixture-105'
+  const requests = captureUnexpectedRequests(page, marker)
   const text = page.getByLabel('Input Text')
   await text.fill('hello')
   await expect(output(page)).toHaveValue(sha('sha256', 'hello'))
@@ -46,6 +47,8 @@ test('compares text checksum, validates hex, copies current digest and keeps inp
   await text.dispatchEvent('compositionend')
   await expect(output(page)).toHaveValue(sha('sha512', '你好'))
   await expect(status(page)).toHaveText('Does not match expected checksum.')
+  await text.fill(marker)
+  await expect(output(page)).toHaveValue(sha('sha512', marker))
   await button(page, 'Clear').click()
   await expect(output(page)).toHaveCount(0)
   await expect(expected(page)).toHaveValue('')
