@@ -301,6 +301,14 @@ const tools: Tool[] = [
     category: 'Networking',
   },
   {
+    name: 'URL Query Parameter Inspector',
+    route: '/tools/url-query-inspector',
+    description: 'Inspect ordered query parameters and decoded values locally without visiting the URL.',
+    tags: ['url', 'query', 'parameters', 'networking', 'decoder'],
+    icon: 'Link',
+    category: 'Networking',
+  },
+  {
     name: 'IPv6 CIDR Calculator',
     route: '/tools/ipv6-cidr-calculator',
     description: 'Calculate IPv6 network address, range, prefix details, address type, and reverse DNS zone directly in your browser.',

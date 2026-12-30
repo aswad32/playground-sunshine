@@ -92,6 +92,7 @@ A Core Tenant Labs community project.
 | Tool | Description |
 |---|---|
 | [CIDR Calculator](https://www.playground-sunshine.dev/tools/cidr-calculator) | Calculate network address, broadcast, usable hosts, subnet mask, and more from any IPv4 CIDR block |
+| [URL Query Parameter Inspector](https://www.playground-sunshine.dev/tools/url-query-inspector) | Inspect ordered, decoded query parameters without visiting the URL |
 | [IPv6 CIDR Calculator](https://www.playground-sunshine.dev/tools/ipv6-cidr-calculator) | Calculate IPv6 network address, range, prefix details, address type, and reverse DNS zone from any IPv6 CIDR block |
 
 ---
