@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { captureUnexpectedRequests } from './helpers/privacyRequests'
 
 test('editing, Swap, composition and Clear never copy a previous comparison', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -6,8 +7,8 @@ test('editing, Swap, composition and Clear never copy a previous comparison', as
   const main = page.getByRole('main')
   await expect(main).toHaveAttribute('aria-busy', 'false')
   await page.waitForLoadState('networkidle')
-  const requests: string[] = []
-  page.on('request', request => requests.push(request.url()))
+  const marker = 'sunshine-diff-private-fixture-105'
+  const requests = captureUnexpectedRequests(page, marker)
   await page.clock.install()
   const o = main.getByLabel('Original', { exact: true })
   const m = main.getByLabel('Modified', { exact: true })
@@ -67,6 +68,9 @@ test('editing, Swap, composition and Clear never copy a previous comparison', as
   await page.clock.runFor(310)
   await expect(result).toContainText('No differences found')
   await expect(copy).toBeDisabled()
+  await m.fill(marker)
+  await page.clock.runFor(310)
+  await expect(result).toContainText(marker)
   await m.fill('another')
   await main.getByRole('button', { name: 'Clear' }).click()
   await page.clock.runFor(600)

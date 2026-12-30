@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { captureUnexpectedRequests } from './helpers/privacyRequests'
 
 const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const token = (header: unknown, payload: unknown) => `${segment(header)}.${segment(payload)}.synthetic`
@@ -11,8 +12,8 @@ test('decodes UTF-8 and copies current unverified claims locally', async ({ page
   await expect(main).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
   await expect(input).toBeEnabled()
   await page.waitForLoadState('networkidle')
-  const requests: string[] = []
-  page.on('request', request => requests.push(request.url()))
+  const marker = 'sunshine-jwt-private-fixture-105'
+  const requests = captureUnexpectedRequests(page, marker)
   const claims = main.locator('#jwt-decoded-claims')
   const decodeError = main.locator('#jwt-decode-error')
   const payload = { name: 'Nur Aisyah 中文 ☀️', city: 'Kuala Lumpur' }
@@ -43,6 +44,9 @@ test('decodes UTF-8 and copies current unverified claims locally', async ({ page
   await input.fill(token({}, { exp: 1, name: 'ASCII' }))
   await expect(main.getByRole('alert')).toContainText('The unverified expiry claim indicates expiration on')
   await expect(claims.locator('pre').nth(1)).toContainText('ASCII')
+  // Include a unique marker literally in the synthetic token's unverified signature.
+  await input.fill(`${segment({ alg: 'none' })}.${segment({ name: marker })}.${marker}`)
+  await expect(claims.locator('pre').nth(1)).toContainText(marker)
   await page.getByRole('button', { name: 'Clear' }).click()
   await expect(claims).toHaveCount(0)
   expect(requests).toEqual([])
