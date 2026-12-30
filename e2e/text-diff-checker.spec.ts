@@ -1,0 +1,103 @@
+import { expect, test } from '@playwright/test'
+
+test('editing, Swap, composition and Clear never copy a previous comparison', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/tools/text-diff-checker')
+  const main = page.getByRole('main')
+  await expect(main).toHaveAttribute('aria-busy', 'false')
+  await page.waitForLoadState('networkidle')
+  const requests: string[] = []
+  page.on('request', request => requests.push(request.url()))
+  await page.clock.install()
+  const o = main.getByLabel('Original', { exact: true })
+  const m = main.getByLabel('Modified', { exact: true })
+  const copy = main.getByRole('button', { name: /Copy Diff|Copied!/ })
+  const result = main.getByRole('region', { name: 'Diff result' })
+  await o.fill('before\nkeep')
+  await m.fill('after\nkeep')
+  await page.clock.runFor(310)
+  await expect(result).toContainText('after')
+  await copy.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('- before\n+ after\n  keep')
+  // Dispatch input and attempt Copy within the same browser task, before any render.
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText('sentinel')
+    const m = document.querySelector<HTMLTextAreaElement>('#diff-modified')!
+    m.value = 'different\nkeep'
+    m.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    const copy = [...document.querySelectorAll('main button')].find(b => /Copy Diff|Copied!/.test(b.textContent || '')) as HTMLButtonElement
+    copy.click()
+  })
+  await expect(copy).toBeDisabled()
+  await expect(result).toHaveCount(0)
+  await expect(main.getByRole('status')).toContainText('Waiting for current comparison')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('sentinel')
+  await page.clock.runFor(310)
+  await expect(result).toContainText('different')
+  await copy.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('- before\n+ different\n  keep')
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText('sentinel')
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('main button')]
+    buttons.find(b => b.textContent?.includes('Swap'))!.click()
+    buttons.find(b => /Copy Diff|Copied!/.test(b.textContent || ''))!.click()
+  })
+  await expect(copy).toBeDisabled()
+  await expect(result).toHaveCount(0)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('sentinel')
+  await page.clock.runFor(310)
+  await copy.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('- different\n+ before\n  keep')
+  // IME remains pending well past the debounce until composition ends.
+  await m.evaluate(el => {
+    const input = el as HTMLTextAreaElement
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    input.value = '日本語\nkeep'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+  })
+  await page.clock.runFor(600)
+  await expect(copy).toBeDisabled()
+  await expect(result).toHaveCount(0)
+  await m.dispatchEvent('compositionend')
+  await page.clock.runFor(310)
+  await expect(result).toContainText('日本語')
+  await copy.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('- different\n+ 日本語\n  keep')
+  await m.fill('different\nkeep')
+  await page.clock.runFor(310)
+  await expect(result).toContainText('No differences found')
+  await expect(copy).toBeDisabled()
+  await m.fill('another')
+  await main.getByRole('button', { name: 'Clear' }).click()
+  await page.clock.runFor(600)
+  await expect(o).toHaveValue('')
+  await expect(m).toHaveValue('')
+  await expect(result).toHaveCount(0)
+  await expect(copy).toBeDisabled()
+  expect(requests).toEqual([])
+})
+
+test('late clipboard completion cannot restore feedback for a new comparison', async ({ page }) => {
+  await page.goto('/tools/text-diff-checker')
+  const main = page.getByRole('main')
+  await expect(main).toHaveAttribute('aria-busy', 'false')
+  await page.clock.install()
+  const original = main.getByLabel('Original', { exact: true })
+  const modified = main.getByLabel('Modified', { exact: true })
+  await original.fill('before')
+  await modified.fill('after')
+  await page.clock.runFor(310)
+  await expect(main.getByRole('button', { name: 'Copy Diff' })).toBeEnabled()
+  await page.evaluate(() => {
+    let release!: () => void
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: () => new Promise<void>(resolve => { release = resolve }) })
+    Object.defineProperty(window, 'releaseSyntheticCopy', { configurable: true, value: () => release() })
+  })
+  await main.getByRole('button', { name: 'Copy Diff' }).click()
+  await modified.fill('latest')
+  await page.evaluate(() => (window as unknown as { releaseSyntheticCopy: () => void }).releaseSyntheticCopy())
+  await page.clock.runFor(310)
+  await expect(main.getByRole('region', { name: 'Diff result' })).toContainText('latest')
+  await expect(main.getByRole('button', { name: 'Copy Diff' })).toBeEnabled()
+  await expect(main.getByRole('button', { name: 'Copied!' })).toHaveCount(0)
+})
