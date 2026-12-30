@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { captureUnexpectedRequests } from './helpers/privacyRequests'
 
 const sample = '  label B \r\n\r\nlabel A\r\nlabel B\r\nLABEL B'
 
@@ -7,8 +8,8 @@ test('opt-in cleanup preserves input and Copy always reflects current options', 
   await page.goto('/tools/text-line-toolkit')
   await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false')
   await page.waitForLoadState('networkidle')
-  const requests: string[] = []
-  page.on('request', request => requests.push(request.url()))
+  const marker = 'sunshine-line-private-fixture-103'
+  const requests = captureUnexpectedRequests(page, marker)
   const input = page.getByLabel('Original text')
   const output = page.getByLabel('Cleaned text')
   const copy = page.getByRole('button', { name: 'Copy output' })
@@ -32,6 +33,8 @@ test('opt-in cleanup preserves input and Copy always reflects current options', 
   await input.fill('字😀\n字😀')
   await copy.click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('字😀')
+  await input.fill(marker)
+  await expect(output).toHaveValue(marker)
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await expect(input).toHaveValue('')
   await expect(output).toHaveValue('')
