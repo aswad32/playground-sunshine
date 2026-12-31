@@ -40,11 +40,13 @@ function resetCopy() {
 watch([tsInput, tsUnit, zone], resetCopy, { flush: 'sync' })
 async function copyTs() {
   if (!tsCopyText.value || zoneResult.value.error) return
+  resetCopy()
   const current = copyGeneration
   try {
     await navigator.clipboard.writeText(tsCopyText.value)
     if (current !== copyGeneration) return
     copiedTs.value = true
+    copyError.value = false
     clearTimeout(copyTimer)
     copyTimer = setTimeout(() => { copiedTs.value = false }, 2000)
   } catch {
@@ -213,7 +215,7 @@ function clearDate() {
           <div data-testid="timestamp-utc" class="break-words"><span class="text-gray-500">UTC &nbsp;&nbsp;</span>{{ tsResult.utc }}</div>
           <div data-testid="timestamp-local" class="break-words"><span class="text-gray-500">Local </span>{{ tsResult.local }}</div>
           <div v-if="zoneResult.dateTime" data-testid="timestamp-zone-result" class="break-words">
-            <span class="text-gray-500">{{ zone.trim() }} </span>{{ zoneResult.dateTime }} {{ zoneResult.offset }}
+            <span class="text-gray-500">{{ zone.trim() + ": " }}</span>{{ zoneResult.dateTime }} {{ zoneResult.offset }}
           </div>
         </div>
         <p v-if="copyError" role="alert" class="text-sm text-red-600">Could not copy. You can select and copy the result manually.</p>

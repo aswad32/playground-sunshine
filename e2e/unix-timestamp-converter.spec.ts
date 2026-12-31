@@ -21,7 +21,7 @@ test('compares a known instant in named timezones without changing epoch or loca
   await expect(main).toContainText(String(expectedEpoch))
   await input.fill('1798732800')
   await zone.fill('Asia/Kuala_Lumpur')
-  await expect(selected).toContainText('2027-01-01 00:00:00 UTC+08:00')
+  await expect(selected).toContainText('Asia/Kuala_Lumpur: 2027-01-01 00:00:00 UTC+08:00')
   const utcBefore = await utc.innerText()
   const localBefore = await local.innerText()
   await copy.click()
@@ -92,4 +92,62 @@ test('pre-hydration inputs cannot accept timestamps or comparison zones', async 
   await page.getByLabel('Unix timestamp', { exact: true }).fill('1798732800')
   await page.getByLabel('Compare timezone (optional)').fill('Asia/Kuala_Lumpur')
   await expect(page.getByTestId('timestamp-zone-result')).toContainText('2027-01-01 00:00:00 UTC+08:00')
+})
+
+test('copy failure retry and competing copy attempts show only current feedback', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/tools/unix-timestamp-converter')
+  const main = page.getByRole('main')
+  await expect(main).toHaveAttribute('aria-busy', 'false')
+  await main.getByLabel('Unix timestamp', { exact: true }).fill('1798732800')
+  const zone = main.getByLabel('Compare timezone (optional)')
+  await zone.fill('Asia/Kuala_Lumpur')
+  const copy = main.getByRole('button', { name: 'Copy timestamp result' })
+  const alert = main.getByRole('alert')
+  await page.evaluate(() => {
+    const realWrite = navigator.clipboard.writeText.bind(navigator.clipboard)
+    let calls = 0
+    const attempts = new Map<number, { resolve: () => void, reject: (error: Error) => void }>()
+    Object.defineProperty(window, 'settleOldCopy', { value: (n: number, success: boolean) => {
+      const attempt = attempts.get(n)!
+      if (success) attempt.resolve()
+      else attempt.reject(new Error('Synthetic failure'))
+    } })
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: (text: string) => {
+        calls++
+        if (calls === 1 || calls === 5) return Promise.reject(new Error('Synthetic failure'))
+        if (calls === 3 || calls === 4) return new Promise<void>((resolve, reject) => { attempts.set(calls, { resolve, reject }) })
+        return realWrite(text)
+      },
+    })
+  })
+  await copy.click()
+  await expect(alert).toContainText('Could not copy')
+  await copy.click()
+  await expect(copy).toContainText('Copied!')
+  await expect(alert).toHaveCount(0)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('2027-01-01 00:00:00 UTC+08:00')
+  // Third attempt stays pending, then fourth takes ownership of feedback.
+  await copy.click()
+  await expect(copy).toHaveText('Copy')
+  await copy.click()
+  await expect(copy).toHaveText('Copy')
+  // Fifth (latest) fails; a stale success cannot clear its failure.
+  await copy.click()
+  await expect(alert).toContainText('Could not copy')
+  await page.evaluate(() => (window as unknown as { settleOldCopy: (n: number, success: boolean) => void }).settleOldCopy(4, true))
+  await expect(copy).toHaveText('Copy')
+  await expect(alert).toContainText('Could not copy')
+  // Sixth succeeds and clears the previous failure; zone edit invalidates feedback.
+  await copy.click()
+  await expect(copy).toContainText('Copied!')
+  await expect(alert).toHaveCount(0)
+  await page.evaluate(() => (window as unknown as { settleOldCopy: (n: number, success: boolean) => void }).settleOldCopy(3, false))
+  await expect(copy).toContainText('Copied!')
+  await expect(alert).toHaveCount(0)
+  await zone.fill('UTC')
+  await expect(copy).toHaveText('Copy')
+  await expect(alert).toHaveCount(0)
 })
