@@ -53,7 +53,7 @@ A Core Tenant Labs community project.
 ### Date & Time
 | Tool | Description |
 |---|---|
-| [Unix Timestamp Converter](https://www.playground-sunshine.dev/tools/unix-timestamp-converter) | Convert timestamps ↔ human-readable dates (seconds and milliseconds) |
+| [Unix Timestamp Converter](https://www.playground-sunshine.dev/tools/unix-timestamp-converter) | Convert timestamps ↔ dates, with UTC, local and optional named timezone comparison |
 | [Cron Expression Builder](https://www.playground-sunshine.dev/tools/cron-builder) | Build cron expressions visually with live explanation and run preview |
 
 ### Text & Code
