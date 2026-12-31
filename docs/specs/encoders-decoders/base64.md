@@ -1,41 +1,50 @@
 # Base64 Encoder / Decoder Spec
 
 ## Goal
-
-Encode plain text to Base64 and decode Base64 back to plain text, directly in the browser.
+Encode UTF-8 text to standard Base64 or Base64URL and decode canonical encoded bytes back to UTF-8 text, directly in the browser.
 
 ## Route
-
 /tools/base64
 
-## Inputs
+## Category and Icon
+Encoders & Decoders; Binary (existing icon).
 
-- Textarea: text input (for encoding) or Base64 string (for decoding)
+## Inputs
+- Textarea for plain text or encoded text.
+- Explicit Encode/Decode operation; default Encode.
+- Explicit alphabet selector: standard (default, + and /) or Base64URL (- and _).
 
 ## Actions
-
-- Encode — convert input text to Base64
-- Decode — convert Base64 input to plain text
-- Copy — copy the output to clipboard
-- Clear — reset input and output
+- Convert live; Copy current output; Clear current input/output.
+- Disable editing until hydration, suppress output during IME composition and invalidate copy feedback on input or option changes.
 
 ## Output
+- Standard encoding emits canonical padded output; Base64URL encoding emits canonical unpadded output.
+- Decoder accepts both padded and unpadded canonical representations in the selected alphabet.
+- Preserve prior surrounding whitespace trim and embedded ASCII whitespace tolerance (space, tab, LF, CR, FF); other embedded whitespace rejected.
+- Strictly reject invalid alphabet characters, misplaced/incorrect padding, invalid lengths and nonzero unused bits.
+- Fatal UTF-8 decoding preserves a leading U+FEFF and literal U+FFFD. Valid canonical encoded bytes that are not UTF-8 get a distinct error; no lossy replacement or binary mode.
+- Read-only output textarea; empty/invalid input gives empty result and unavailable Copy.
 
-Encoded or decoded string displayed in a read-only textarea.
+## Layout and Accessibility
+Responsive controls, labels, alert/status, accessible toggle buttons, keyboard-friendly copy/clear, 320px layout.
 
 ## Error Handling
-
-- If decoding fails (invalid Base64), show: "This doesn't look like valid Base64. Check for invalid characters or incorrect padding."
-- Keep output empty when input is invalid.
+Invalid Base64 (alphabet/characters/padding/unused bits) and valid Base64 that is not UTF-8 are separate fixed messages; never display parser errors.
 
 ## Privacy
+Entirely browser-local. No storage, uploads, requests or tracking; Base64 is encoding, not encryption. Warn users before copying or sharing.
 
-Runs fully in the browser. Input is never sent to a server.
+## SEO
+Base64 Encoder / Decoder - Playground Sunshine; UTF-8 text with standard Base64 or Base64URL.
+
+## Tool Metadata
+Existing Base64 Encoder / Decoder registry entry, refreshed description.
+
+## Utility Design
+Pure `encodeBase64(input, alphabet = 'standard')`, `decodeBase64(input, alphabet = 'standard')` in `app/utils/base64.ts`, UTF-8 TextEncoder/TextDecoder, atob/btoa; no dependencies.
 
 ## Tests
-
-- Plain text encodes to correct Base64
-- Valid Base64 decodes to correct plain text
-- Invalid Base64 shows a helpful error message
-- Empty input produces no output
-- Unicode characters encode and decode correctly
+- Standard and URL alphabets; correct padding and omitted padding, canonical bits, malformed input, whitespace.
+- Multilingual/emoji/literal replacement character and leading BOM, malformed UTF-8, empty input.
+- Chromium current output/copy, mode switch, IME, clear, no input requests and mobile width.
