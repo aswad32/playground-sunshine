@@ -35,7 +35,7 @@ A Core Tenant Labs community project.
 ### Encoders & Decoders
 | Tool | Description |
 |---|---|
-| [Base64 Encoder / Decoder](https://www.playground-sunshine.dev/tools/base64) | Encode text to Base64 or decode it back |
+| [Base64 Encoder / Decoder](https://www.playground-sunshine.dev/tools/base64) | Encode and decode UTF-8 text with standard Base64 or Base64URL |
 | [URL Encoder / Decoder](https://www.playground-sunshine.dev/tools/url-encoder-decoder) | Percent-encode and decode URLs |
 | [JWT Decoder](https://www.playground-sunshine.dev/tools/jwt-decoder) | Decode JWT header and payload without sending the token anywhere |
 | [HTML Entity Encoder / Decoder](https://www.playground-sunshine.dev/tools/html-entity-encoder) | Encode special characters to HTML entities and back |
