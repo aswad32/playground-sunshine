@@ -151,8 +151,8 @@ const tools: Tool[] = [
   {
     name: 'Unix Timestamp Converter',
     route: '/tools/unix-timestamp-converter',
-    description: 'Convert Unix timestamps to human-readable dates and vice versa.',
-    tags: ['unix', 'timestamp', 'date', 'converter'],
+    description: 'Convert Unix timestamps to UTC, local and named timezone dates, and vice versa.',
+    tags: ['unix', 'timestamp', 'date', 'timezone', 'converter'],
     icon: 'Clock',
     category: 'Date & Time',
   },

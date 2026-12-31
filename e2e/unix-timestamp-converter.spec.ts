@@ -1,0 +1,153 @@
+import { test, expect } from '@playwright/test'
+import { captureUnexpectedRequests } from './helpers/privacyRequests'
+
+test('compares a known instant in named timezones without changing epoch or local reverse conversion', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/tools/unix-timestamp-converter')
+  const main = page.getByRole('main')
+  await expect(main).toHaveAttribute('aria-busy', 'false')
+  await page.waitForLoadState('networkidle')
+  const marker = 'sunshine-timestamp-private-fixture-108'
+  const requests = captureUnexpectedRequests(page, marker)
+  const input = main.getByLabel('Unix timestamp', { exact: true })
+  const zone = main.getByLabel('Compare timezone (optional)')
+  const copy = main.getByRole('button', { name: 'Copy timestamp result' })
+  const selected = main.getByTestId('timestamp-zone-result')
+  const utc = main.getByTestId('timestamp-utc')
+  const local = main.getByTestId('timestamp-local')
+  const reverse = main.getByLabel('Local date and time')
+  await reverse.fill('2026-12-31T16:00')
+  const expectedEpoch = await page.evaluate(() => new Date('2026-12-31T16:00').getTime())
+  await expect(main).toContainText(String(expectedEpoch))
+  await input.fill('1798732800')
+  await zone.fill('Asia/Kuala_Lumpur')
+  await expect(selected).toContainText('Asia/Kuala_Lumpur: 2027-01-01 00:00:00 UTC+08:00')
+  const utcBefore = await utc.innerText()
+  const localBefore = await local.innerText()
+  await copy.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Asia/Kuala_Lumpur: 2027-01-01 00:00:00 UTC+08:00')
+  await zone.fill('America/New_York')
+  await expect(selected).toContainText('2026-12-31 11:00:00 UTC-05:00')
+  await expect(input).toHaveValue('1798732800')
+  await expect(utc).toHaveText(utcBefore)
+  await expect(local).toHaveText(localBefore)
+  await expect(main).toContainText(String(expectedEpoch))
+  await copy.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('America/New_York: 2026-12-31 11:00:00 UTC-05:00')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain('Asia/Kuala_Lumpur')
+  await input.fill('1793511000')
+  await expect(selected).toContainText('2026-11-01 01:30:00 UTC-04:00')
+  await input.fill('1793514600')
+  await expect(selected).toContainText('2026-11-01 01:30:00 UTC-05:00')
+  await main.getByRole('button', { name: 'Milliseconds', exact: true }).click()
+  await input.fill('1793514600000')
+  await expect(selected).toContainText('2026-11-01 01:30:00 UTC-05:00')
+  await zone.fill(marker)
+  await expect(main.getByRole('alert')).toContainText('Enter a valid IANA timezone')
+  await expect(selected).toHaveCount(0)
+  await expect(copy).toBeDisabled()
+  await zone.fill('')
+  await expect(copy).toBeEnabled()
+  await copy.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toContain('America/New_York')
+  await input.fill('1e20')
+  await expect(main.getByRole('alert')).toContainText('Please enter a valid number')
+  await expect(selected).toHaveCount(0)
+  await main.getByRole('button', { name: 'Clear timestamp' }).click()
+  await expect(input).toHaveValue('')
+  await expect(zone).toHaveValue('')
+  await expect(copy).toHaveCount(0)
+  expect(requests).toEqual([])
+})
+
+test('timestamp input and comparison fit a 320px viewport after hydration', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto('/tools/unix-timestamp-converter')
+  const main = page.getByRole('main')
+  await expect(main).toHaveAttribute('aria-busy', 'false')
+  await main.getByLabel('Unix timestamp', { exact: true }).fill('1798732800')
+  await main.getByLabel('Compare timezone (optional)').fill('America/Argentina/Buenos_Aires')
+  await expect(main.getByTestId('timestamp-zone-result')).toContainText('UTC-03:00')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
+test('pre-hydration inputs cannot accept timestamps or comparison zones', async ({ page }) => {
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/*', async route => {
+    if (route.request().resourceType() === 'script') await held
+    await route.continue()
+  })
+  try {
+    await page.goto('/tools/unix-timestamp-converter', { waitUntil: 'commit' })
+    const main = page.getByRole('main')
+    await expect(main).toHaveAttribute('aria-busy', 'true')
+    await expect(main.getByLabel('Unix timestamp', { exact: true })).toBeDisabled()
+    await expect(main.getByLabel('Compare timezone (optional)')).toBeDisabled()
+    await expect(main.getByLabel('Local date and time')).toBeDisabled()
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  await page.getByLabel('Unix timestamp', { exact: true }).fill('1798732800')
+  await page.getByLabel('Compare timezone (optional)').fill('Asia/Kuala_Lumpur')
+  await expect(page.getByTestId('timestamp-zone-result')).toContainText('2027-01-01 00:00:00 UTC+08:00')
+})
+
+test('copy failure retry and competing copy attempts show only current feedback', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/tools/unix-timestamp-converter')
+  const main = page.getByRole('main')
+  await expect(main).toHaveAttribute('aria-busy', 'false')
+  await main.getByLabel('Unix timestamp', { exact: true }).fill('1798732800')
+  const zone = main.getByLabel('Compare timezone (optional)')
+  await zone.fill('Asia/Kuala_Lumpur')
+  const copy = main.getByRole('button', { name: 'Copy timestamp result' })
+  const alert = main.getByRole('alert')
+  await page.evaluate(() => {
+    const realWrite = navigator.clipboard.writeText.bind(navigator.clipboard)
+    let calls = 0
+    const attempts = new Map<number, { resolve: () => void, reject: (error: Error) => void }>()
+    Object.defineProperty(window, 'settleOldCopy', { value: (n: number, success: boolean) => {
+      const attempt = attempts.get(n)!
+      if (success) attempt.resolve()
+      else attempt.reject(new Error('Synthetic failure'))
+    } })
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: (text: string) => {
+        calls++
+        if (calls === 1 || calls === 5) return Promise.reject(new Error('Synthetic failure'))
+        if (calls === 3 || calls === 4) return new Promise<void>((resolve, reject) => { attempts.set(calls, { resolve, reject }) })
+        return realWrite(text)
+      },
+    })
+  })
+  await copy.click()
+  await expect(alert).toContainText('Could not copy')
+  await copy.click()
+  await expect(copy).toContainText('Copied!')
+  await expect(alert).toHaveCount(0)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('2027-01-01 00:00:00 UTC+08:00')
+  // Third attempt stays pending, then fourth takes ownership of feedback.
+  await copy.click()
+  await expect(copy).toHaveText('Copy')
+  await copy.click()
+  await expect(copy).toHaveText('Copy')
+  // Fifth (latest) fails; a stale success cannot clear its failure.
+  await copy.click()
+  await expect(alert).toContainText('Could not copy')
+  await page.evaluate(() => (window as unknown as { settleOldCopy: (n: number, success: boolean) => void }).settleOldCopy(4, true))
+  await expect(copy).toHaveText('Copy')
+  await expect(alert).toContainText('Could not copy')
+  // Sixth succeeds and clears the previous failure; zone edit invalidates feedback.
+  await copy.click()
+  await expect(copy).toContainText('Copied!')
+  await expect(alert).toHaveCount(0)
+  await page.evaluate(() => (window as unknown as { settleOldCopy: (n: number, success: boolean) => void }).settleOldCopy(3, false))
+  await expect(copy).toContainText('Copied!')
+  await expect(alert).toHaveCount(0)
+  await zone.fill('UTC')
+  await expect(copy).toHaveText('Copy')
+  await expect(alert).toHaveCount(0)
+})
