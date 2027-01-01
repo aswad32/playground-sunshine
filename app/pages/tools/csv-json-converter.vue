@@ -1,5 +1,5 @@
 <template>
-  <div class="max-w-4xl mx-auto px-4 py-10 space-y-6">
+  <div class="max-w-4xl mx-auto px-4 py-10 space-y-6" aria-label="CSV JSON converter" :aria-busy="!ready">
     <!-- Header -->
     <div>
       <h1 class="text-3xl font-bold text-gray-900">CSV ↔ JSON Converter</h1>
@@ -10,7 +10,7 @@
     </div>
 
     <!-- Direction toggle -->
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <button
         :class="[
           'px-4 py-2 rounded-lg text-sm font-medium border transition-colors',
@@ -18,6 +18,8 @@
             ? 'bg-blue-600 text-white border-blue-600'
             : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400',
         ]"
+        :disabled="!ready"
+        :aria-pressed="direction === 'csv-to-json'"
         @click="direction = 'csv-to-json'"
       >
         CSV → JSON
@@ -29,6 +31,8 @@
             ? 'bg-blue-600 text-white border-blue-600'
             : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400',
         ]"
+        :disabled="!ready"
+        :aria-pressed="direction === 'json-to-csv'"
         @click="direction = 'json-to-csv'"
       >
         JSON → CSV
@@ -46,6 +50,7 @@
           <button
             v-if="input"
             class="text-sm text-gray-400 hover:text-gray-600 transition-colors"
+            :disabled="!ready"
             @click="clear"
           >
             Clear
@@ -53,7 +58,11 @@
         </div>
         <textarea
           id="input"
-          v-model="input"
+          :value="input"
+          :disabled="!ready"
+          @input="updateInput"
+          @compositionstart="startComposition"
+          @compositionend="endComposition"
           rows="16"
           :placeholder="inputPlaceholder"
           class="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm font-mono text-gray-800 placeholder-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none resize-y"
@@ -63,12 +72,12 @@
       <!-- Output -->
       <div class="space-y-2">
         <div class="flex items-center justify-between">
-          <label class="text-sm font-medium text-gray-700">
+          <label for="conversion-output" class="text-sm font-medium text-gray-700">
             {{ direction === 'csv-to-json' ? 'JSON Output' : 'CSV Output' }}
           </label>
           <div class="flex gap-3">
             <button
-              v-if="result.output"
+              v-if="canExport"
               class="text-sm text-gray-400 hover:text-gray-600 transition-colors"
               @click="copyOutput"
             >
@@ -76,7 +85,7 @@
               <span v-else>Copy</span>
             </button>
             <button
-              v-if="result.output"
+              v-if="canExport"
               class="text-sm text-gray-400 hover:text-gray-600 transition-colors"
               @click="download"
             >
@@ -94,12 +103,14 @@
         </div>
         <textarea
           v-else
+          id="conversion-output"
           :value="result.output"
           rows="16"
           readonly
           :placeholder="outputPlaceholder"
           class="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-mono text-gray-700 placeholder-gray-400 outline-none resize-y"
         />
+        <p v-if="copyError" role="alert" class="text-sm text-red-600">Could not copy. You can select and copy the result manually.</p>
       </div>
     </div>
 
@@ -107,7 +118,7 @@
     <div class="flex gap-3">
       <button
         class="px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        :disabled="!input.trim()"
+        :disabled="!ready || composing || !input.trim()"
         @click="runConvert"
       >
         Convert
@@ -122,7 +133,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { convert, type ConversionDirection, type ConversionResult } from '~/utils/csvJsonConverter'
 
 useSeoMeta({
@@ -135,6 +146,42 @@ const direction = ref<ConversionDirection>('csv-to-json')
 const input = ref('')
 const result = ref<ConversionResult>({ output: '', error: null })
 const copied = ref(false)
+const copyError = ref(false)
+const ready = ref(false)
+const composing = ref(false)
+let copyGeneration = 0
+let copyTimer: ReturnType<typeof setTimeout> | undefined
+const canExport = computed(() => ready.value && !composing.value && !!result.value.output && !result.value.error)
+
+function resetCopy() {
+  copyGeneration++
+  clearTimeout(copyTimer)
+  copied.value = false
+  copyError.value = false
+}
+
+function invalidate() {
+  result.value = { output: '', error: null }
+  resetCopy()
+}
+
+watch([input, direction], invalidate, { flush: 'sync' })
+onMounted(() => { ready.value = true })
+onBeforeUnmount(resetCopy)
+
+function updateInput(event: Event) {
+  input.value = (event.target as HTMLTextAreaElement).value
+}
+
+function startComposition() {
+  composing.value = true
+  invalidate()
+}
+
+function endComposition(event: CompositionEvent) {
+  updateInput(event)
+  composing.value = false
+}
 
 const inputPlaceholder = computed(() =>
   direction.value === 'csv-to-json'
@@ -147,23 +194,33 @@ const outputPlaceholder = computed(() =>
 )
 
 function runConvert() {
+  if (!ready.value || composing.value || !input.value.trim()) return
+  resetCopy()
   result.value = convert(input.value, direction.value)
 }
 
 function clear() {
   input.value = ''
-  result.value = { output: '', error: null }
+  composing.value = false
+  invalidate()
 }
 
 async function copyOutput() {
-  if (!result.value.output) return
-  await navigator.clipboard.writeText(result.value.output)
-  copied.value = true
-  setTimeout(() => (copied.value = false), 1500)
+  if (!canExport.value) return
+  resetCopy()
+  const current = copyGeneration
+  try {
+    await navigator.clipboard.writeText(result.value.output)
+    if (current !== copyGeneration) return
+    copied.value = true
+    copyTimer = setTimeout(() => { copied.value = false }, 1500)
+  } catch {
+    if (current === copyGeneration) copyError.value = true
+  }
 }
 
 function download() {
-  if (!result.value.output) return
+  if (!canExport.value) return
   const ext = direction.value === 'csv-to-json' ? 'json' : 'csv'
   const mime = direction.value === 'csv-to-json' ? 'application/json' : 'text/csv'
   const blob = new Blob([result.value.output], { type: mime })
