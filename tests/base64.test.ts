@@ -64,3 +64,35 @@ describe('decodeBase64', () => {
     expect(decoded).toBe(original)
   })
 })
+
+describe('strict alphabets and UTF-8', () => {
+  it('encodes standard and unpadded Base64URL explicitly', () => {
+    expect(encodeBase64('😀').output).toBe('8J+YgA==')
+    expect(encodeBase64('😀', 'url').output).toBe('8J-YgA')
+    expect(encodeBase64('࠿', 'url').output).toBe('4KC_')
+  })
+  it('accepts exact padded and unpadded representations in selected alphabet', () => {
+    expect(decodeBase64(' Z g ==\t\n').output).toBe('f')
+    expect(decodeBase64('Zg').output).toBe('f')
+    expect(decodeBase64('8J-YgA==', 'url').output).toBe('😀')
+    expect(decodeBase64('8J-YgA', 'url').output).toBe('😀')
+    expect(decodeBase64('4KC_', 'url').output).toBe('࠿')
+    expect(decodeBase64(' \r\n ', 'url')).toEqual({ output: '', error: null })
+  })
+  it.each(['Z', 'Zg=', 'Zg===', 'Z=g=', 'Zh==', 'Zh', 'Zm9=', 'Zm9', '8J-YgA==', 'a\u00a0b', '%%%'])('rejects invalid standard input: %s', (input) => {
+    expect(decodeBase64(input)).toMatchObject({ output: '', error: expect.stringContaining('valid Base64') })
+  })
+  it.each(['8J+YgA==', '4KC/', '8J-YgA=', 'Zh==', 'Zh'])('rejects invalid URL input: %s', (input) => {
+    expect(decodeBase64(input, 'url')).toMatchObject({ output: '', error: expect.stringContaining('valid Base64') })
+  })
+  it.each(['/w==', 'wK8=', '4oI=', '7aCA'])('distinguishes valid canonical bytes that are not UTF-8: %s', (input) => {
+    expect(decodeBase64(input)).toEqual({ output: '', error: 'Valid Base64, but the decoded bytes are not valid UTF-8 text.' })
+  })
+  it.each(['\uFEFFtext', '\uFEFF', '中文 café 😀 \uFFFD'])('preserves exact UTF-8 text %s', (value) => {
+    for (const alphabet of ['standard', 'url'] as const) {
+      const encoded = encodeBase64(value, alphabet)
+      expect(encoded.error).toBeNull()
+      expect(decodeBase64(encoded.output, alphabet)).toEqual({ output: value, error: null })
+    }
+  })
+})

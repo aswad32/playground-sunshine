@@ -35,7 +35,7 @@ A Core Tenant Labs community project.
 ### Encoders & Decoders
 | Tool | Description |
 |---|---|
-| [Base64 Encoder / Decoder](https://www.playground-sunshine.dev/tools/base64) | Encode text to Base64 or decode it back |
+| [Base64 Encoder / Decoder](https://www.playground-sunshine.dev/tools/base64) | Encode and decode UTF-8 text with standard Base64 or Base64URL |
 | [URL Encoder / Decoder](https://www.playground-sunshine.dev/tools/url-encoder-decoder) | Percent-encode and decode URLs |
 | [JWT Decoder](https://www.playground-sunshine.dev/tools/jwt-decoder) | Decode JWT header and payload without sending the token anywhere |
 | [HTML Entity Encoder / Decoder](https://www.playground-sunshine.dev/tools/html-entity-encoder) | Encode special characters to HTML entities and back |
@@ -53,7 +53,7 @@ A Core Tenant Labs community project.
 ### Date & Time
 | Tool | Description |
 |---|---|
-| [Unix Timestamp Converter](https://www.playground-sunshine.dev/tools/unix-timestamp-converter) | Convert timestamps ↔ human-readable dates (seconds and milliseconds) |
+| [Unix Timestamp Converter](https://www.playground-sunshine.dev/tools/unix-timestamp-converter) | Convert timestamps ↔ dates, with UTC, local and optional named timezone comparison |
 | [Cron Expression Builder](https://www.playground-sunshine.dev/tools/cron-builder) | Build cron expressions visually with live explanation and run preview |
 
 ### Text & Code

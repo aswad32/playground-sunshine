@@ -87,7 +87,7 @@ const tools: Tool[] = [
   {
     name: 'Base64 Encoder / Decoder',
     route: '/tools/base64',
-    description: 'Encode text to Base64 or decode Base64 back to plain text directly in your browser.',
+    description: 'Encode and decode UTF-8 text with standard Base64 or Base64URL directly in your browser.',
     tags: ['base64', 'encoder', 'decoder'],
     icon: 'Binary',
     category: 'Encoders & Decoders',
@@ -151,8 +151,8 @@ const tools: Tool[] = [
   {
     name: 'Unix Timestamp Converter',
     route: '/tools/unix-timestamp-converter',
-    description: 'Convert Unix timestamps to human-readable dates and vice versa.',
-    tags: ['unix', 'timestamp', 'date', 'converter'],
+    description: 'Convert Unix timestamps to UTC, local and named timezone dates, and vice versa.',
+    tags: ['unix', 'timestamp', 'date', 'timezone', 'converter'],
     icon: 'Clock',
     category: 'Date & Time',
   },

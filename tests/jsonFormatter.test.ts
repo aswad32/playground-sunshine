@@ -124,3 +124,38 @@ describe('formatJson relaxed JSON', () => {
     expect(error).toContain('does not look like valid JSON')
   })
 })
+
+describe('lossless formatting', () => {
+  const precise = '{"id":9007199254740993,"safe":9007199254740991,"quoted":"9007199254740993","huge":1e400,"tiny":1e-400,"decimal":0.1234567890123456789,"negativeZero":-0,"exp":1.00E+001,"repeat":1,"repeat":2}'
+  it('keeps every scalar spelling and repeated member in both actions', () => {
+    expect(minifyJson(precise)).toEqual({ output: precise, error: null })
+    const formatted = formatJson(precise)
+    expect(formatted.error).toBeNull()
+    expect(formatted.output).toContain('  "id": 9007199254740993')
+    expect(minifyJson(formatted.output)).toEqual({ output: precise, error: null })
+  })
+  it('preserves special and escaped names, sorts only the root, and keeps stable duplicates', () => {
+    const source = '{"z":{"z":1,"a":2},"__proto__":{"sentinel":true},"a":1,"\\u0061":2}'
+    const result = minifyJson(source, { sortKeys: true })
+    expect(result.error).toBeNull()
+    expect(result.output).toBe('{"__proto__":{"sentinel":true},"a":1,"\\u0061":2,"z":{"z":1,"a":2}}')
+    const sorted = sortTopLevelKeys(JSON.parse('{"__proto__":1,"a":2}'))
+    expect(Object.hasOwn(sorted as object, '__proto__')).toBe(true)
+  })
+  it('repairs syntax, not punctuation inside strings', () => {
+    const input = String.raw`{note:"literal ,} {x: and ,]", nested:[{name:"\"quote\",]",},], escaped:"\\u0041",}`
+    const expected = String.raw`{"note":"literal ,} {x: and ,]","nested":[{"name":"\"quote\",]"}],"escaped":"\\u0041"}`
+    expect(minifyJson(input)).toEqual({ output: expected, error: null })
+  })
+  it.each(['01','-01','1.','1e','1e+', '+1','truefalse','null 1','{"x":1}x','{"x": [,]}','{,}','{"x":1,,}','[1,,]','[1 2]','{x:undefined}','{x:"\\x41"}','{x:"a\nb"}','{x:"\\u00zz"}','{"x":.1}'])('rejects malformed syntax %s', input => {
+    expect(formatJson(input).output).toBe('')
+    expect(formatJson(input).error).toContain('does not look like valid JSON')
+  })
+  it('bounds input, depth, and inflated pretty output without partial data', () => {
+    expect(formatJson('"' + 'a'.repeat(1024 * 1024) + '"')).toEqual({output:'',error:'JSON input is too large. Use at most 1,048,576 characters.'})
+    expect(formatJson('['.repeat(257) + '0' + ']'.repeat(257)).error).toContain('nested too deeply')
+    const source = '['.repeat(128) + Array(40000).fill('0').join(',') + ']'.repeat(128)
+    expect(formatJson(source).error).toContain('too large')
+    expect(minifyJson(source)).toEqual({output:source,error:null})
+  })
+})
