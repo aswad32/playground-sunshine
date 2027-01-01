@@ -15,10 +15,11 @@ Convert CSV data to JSON and JSON arrays to CSV, directly in the browser. Handle
 
 ## Actions
 
-- Convert — run the conversion
+- Convert — run the conversion explicitly; editing input or changing direction clears the previous result and requires another conversion
 - Copy — copy the output to clipboard
 - Download — save the result as `.json` or `.csv` depending on output format
-- Clear — reset input and output
+- Clear — reset input, output, errors and copy feedback
+- Copy and Download are available only for the current successfully converted result. Clipboard errors are shown with a manual-copy fallback. Older pending clipboard feedback cannot affect a later result.
 
 ## Output
 
@@ -46,6 +47,12 @@ Convert CSV data to JSON and JSON arrays to CSV, directly in the browser. Handle
 - JSON serialization uses `JSON.stringify(data, null, 2)` for readable output.
 - CSV output should quote fields that contain commas, quotes, or newlines.
 
+## Accessibility and interaction
+
+- Direction buttons expose their selected state; input and output have associated labels.
+- Input and actions are disabled until hydration. During text composition, stale output is invalidated and Convert is disabled until the composition ends.
+- Controls wrap on narrow mobile screens; result and error feedback remain local.
+
 ## Privacy
 
 Runs fully in the browser. CSV and JSON data is never sent to a server.
@@ -70,3 +77,5 @@ description: 'Convert CSV to JSON or JSON to CSV directly in your browser — fr
 - JSON input that is not an array shows error
 - Empty input produces no output
 - JSON → CSV → JSON round-trip preserves data for simple cases
+- Browser: editing input or switching direction clears prior output, errors and export actions until Convert; download bytes, filename and MIME match the current mode; zero-prefixed CSV IDs stay strings
+- Browser: clipboard failure, retry, delayed and competing copy attempts, clear, composition, hydration, 320px viewport, and no input network requests
