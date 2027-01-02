@@ -16,8 +16,35 @@ export function csvToJson(input: string): ConversionResult {
     dynamicTyping: false,
   })
 
+  // Papa may return data even when a structural error destroyed record boundaries
+  // or moved extra fields outside the header. Never export those partial rows.
+  // Short rows are intentionally padded; delimiter detection may warn on valid
+  // one-column CSV. These are the only non-fatal diagnostics.
+  const fatal = result.errors.find(error =>
+    error.code !== 'TooFewFields' && error.code !== 'UndetectableDelimiter',
+  )
+  if (fatal) {
+    const record = typeof fatal.row === 'number' && Number.isSafeInteger(fatal.row) && fatal.row >= 0
+      ? fatal.row + 1
+      : null
+    if (fatal.code === 'TooManyFields') {
+      return {
+        output: '',
+        error: `CSV has more fields than the header${record === null ? '' : ` in data record ${record}`}. Check the delimiters and quoted fields.`,
+      }
+    }
+    if (fatal.code === 'MissingQuotes' || fatal.code === 'InvalidQuotes') {
+      return {
+        output: '',
+        error: `CSV has malformed quoted fields${record === null ? '' : ` near parser record ${record}`}. Check matching and escaped quotes.`,
+      }
+    }
+    return { output: '', error: 'CSV could not be parsed safely. Check the record structure.' }
+  }
+
+  // Keep the previous no-data diagnostic without exposing parser internals.
   if (result.errors.length > 0 && result.data.length === 0) {
-    return { output: '', error: result.errors[0].message }
+    return { output: '', error: 'CSV could not be parsed into data records. Check the header and delimiters.' }
   }
 
   // Collect all field names from the header

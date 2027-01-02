@@ -60,13 +60,15 @@ Puzzle generation is delegated to the **Sudoku Generator** utility (`utils/sudok
 
 ## State Persistence
 
-- Save the current game state (including difficulty, board, pencil marks, elapsed time and completion) to `localStorage`
-- Automatically restore the current saved game after reload, unless a puzzle is supplied in the URL
-- Keep move history in memory; it is not restored after reload
+- Keep exactly two browser-local saves: the existing standalone game and one linked puzzle, each with immutable givens, board, pencil marks, difficulty, elapsed time and completion.
+- Generator → Play carries only givens in the URL. Reloading a matching linked puzzle restores its save (dots and zeroes normalize to the same puzzle identity). A different explicit link starts fresh in the single linked slot, never overwriting the standalone save. Older tabs with different givens do not replace the newer linked slot on timer ticks.
+- New puzzle, difficulty changes and Play another while linked replace the linked save and update the URL to the new givens; reloading cannot reopen the previous puzzle. Standalone actions keep the standalone route and save.
+- Invalid or conflicting links fall back to the standalone game without changing the linked slot. Validate saved data shape, givens, elapsed time, notes and completion; corrupt records start fresh. When storage is denied, the game remains playable in memory (progress cannot persist).
+- Keep move history, selection and pencil mode in memory; they are not restored after reload.
 
 ## Layout
 
-- Board centred, large enough to tap on mobile (each cell ≥ 44px)
+- Board fits the viewport without horizontal scrolling; cells retain a square layout, including at 320px.
 - Number pad below the board on small screens, beside the board on larger screens
 - Difficulty selector and timer in a header row above the board
 - Action buttons (Check, Undo, Reveal) below the number pad
@@ -105,3 +107,5 @@ description: 'Play Sudoku directly in your browser — Easy, Medium, Hard, and E
 - Browser regression: unfinished game retains its board and resumes at one tick per second after reload
 - Browser regression: completed game remains stopped after reload
 - Browser regression: undoing the winning move resumes the clock, while ordinary undo does not interrupt it
+- Actual Generator → Play regression: edits, pencil marks and elapsed time restore on the same URL; existing standalone save remains unchanged. Equivalent dot/zero link, different link, explicit restart/difficulty, completed timer, malformed storage, denied storage, 320px and older linked tab controls.
+- Utility tests for normalized links and strict save validation. No new dependencies, network transfers, or unbounded save history.
