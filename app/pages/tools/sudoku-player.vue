@@ -3,13 +3,14 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
   emptyBoard,
   cloneBoard,
-  stringToBoard,
+  boardToString,
   hasConflict,
   isBoardComplete,
   type Board,
   type Difficulty,
 } from '~/utils/sudokuHelpers'
 import { generatePuzzle } from '~/utils/sudokuGenerator'
+import { decodeSudokuSave, emptySudokuNotes, parseLinkedSudoku, SUDOKU_LINKED_KEY, SUDOKU_STANDALONE_KEY, type SudokuSavedGame } from '~/utils/sudokuPersistence'
 
 useSeoMeta({
   title: 'Sudoku Player - Playground Sunshine',
@@ -26,16 +27,20 @@ interface HistoryEntry {
 const difficulties: Difficulty[] = ['easy', 'medium', 'hard', 'expert']
 const BOX_BORDERS_ROW = [2, 5]
 const BOX_BORDERS_COL = [2, 5]
-const STORAGE_KEY = 'ps-sudoku-player'
+const router = useRouter()
+const nuxtApp = useNuxtApp()
+let mounted = false
+let hydrated = !nuxtApp.isHydrating
+const ready = ref(false)
+const switching = ref(false)
+const navigationError = ref('')
+let linkedKey: string | null = null
+let pendingNew: { key: string, game: SudokuSavedGame } | null = null
 
 // ── Game state ─────────────────────────────────────────────────────────────
 const given = ref<Board>(emptyBoard())     // immutable givens (0 = not a given)
 const board = ref<Board>(emptyBoard())     // mutable player board
-const notes = ref<string[][][]>(           // pencil-mark notes per cell (3×3 grid of '', '1'–'9')
-  Array.from({ length: 9 }, () =>
-    Array.from({ length: 9 }, () => Array(9).fill('')),
-  ),
-)
+const notes = ref<string[][][]>(emptySudokuNotes()) // candidate notes, one 3×3 mini-grid per cell
 const selected = ref<[number, number] | null>(null)
 const pencilMode = ref(false)
 const difficulty = ref<Difficulty>('medium')
@@ -66,7 +71,12 @@ const timerDisplay = computed(() => {
   return `${m}:${s}`
 })
 
-onUnmounted(stopTimer)
+onUnmounted(() => {
+  mounted = false
+  ready.value = false
+  pendingNew = null
+  stopTimer()
+})
 
 // ── Derived ────────────────────────────────────────────────────────────────
 const conflicts = computed(() => {
@@ -84,85 +94,144 @@ const conflicts = computed(() => {
 
 const isGiven = (r: number, c: number) => given.value[r][c] !== 0
 
-// ── Generate new puzzle ────────────────────────────────────────────────────
-function newPuzzle(d: Difficulty = difficulty.value) {
-  difficulty.value = d
-  const gen = generatePuzzle(d)
-  given.value = gen.puzzle
-  board.value = cloneBoard(gen.puzzle)
-  notes.value = Array.from({ length: 9 }, () =>
-    Array.from({ length: 9 }, () => Array(9).fill('')),
-  )
-  history.value = []
-  won.value = false
-  elapsed.value = 0
-  selected.value = null
-  startTimer()
-  save()
+// ── Game persistence ──────────────────────────────────────────────────────
+function browserPuzzleQuery(): string | null {
+  // On generated HTML, Nuxt may hydrate with the prerendered bare route
+  // before its route object reflects the browser's actual query.
+  const values = new URLSearchParams(window.location.search).getAll('puzzle')
+  return values.length === 1 ? values[0]! : null
 }
 
-// ── Load from query param ──────────────────────────────────────────────────
-const route = useRoute()
-function loadFromQuery() {
-  const q = route.query.puzzle
-  if (typeof q === 'string' && q.length === 81) {
-    const parsed = stringToBoard(q)
-    if (parsed) {
-      given.value = parsed
-      board.value = cloneBoard(parsed)
-      notes.value = Array.from({ length: 9 }, () =>
-        Array.from({ length: 9 }, () => Array(9).fill('')),
-      )
-      history.value = []
-      won.value = false
-      elapsed.value = 0
-      startTimer()
-      return true
-    }
-  }
-  return false
+function activeStorageKey() {
+  return linkedKey === null ? SUDOKU_STANDALONE_KEY : SUDOKU_LINKED_KEY
 }
 
-// ── Persistence ────────────────────────────────────────────────────────────
-function save() {
+function snapshot(): SudokuSavedGame {
+  return { given: given.value, board: board.value, notes: notes.value,
+    difficulty: difficulty.value, elapsed: elapsed.value, won: won.value }
+}
+
+function save(replaceLinked = false) {
+  if (!ready.value) return
   try {
-    const state = {
-      given: given.value,
-      board: board.value,
-      notes: notes.value,
-      difficulty: difficulty.value,
-      elapsed: elapsed.value,
-      won: won.value,
+    // An older linked tab must not overwrite another puzzle's newer slot
+    // merely because its timer ticks. An explicit visit/new puzzle may replace it.
+    if (linkedKey !== null && !replaceLinked) {
+      const prior = decodeSudokuSave(localStorage.getItem(SUDOKU_LINKED_KEY))
+      if (prior && boardToString(prior.given) !== linkedKey) return
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  } catch {}
-}
-
-function loadSaved(): boolean {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return false
-    const state = JSON.parse(raw)
-    given.value = state.given
-    board.value = state.board
-    notes.value = state.notes
-    difficulty.value = state.difficulty ?? 'medium'
-    elapsed.value = state.elapsed ?? 0
-    won.value = state.won ?? false
-    return true
+    localStorage.setItem(activeStorageKey(), JSON.stringify(snapshot()))
   } catch {
-    return false
+    // Local storage can be unavailable. Play remains usable in memory.
   }
 }
 
-// ── Lifecycle ──────────────────────────────────────────────────────────────
+function loadSaved(): SudokuSavedGame | null {
+  try {
+    return decodeSudokuSave(localStorage.getItem(activeStorageKey()), linkedKey ?? undefined)
+  } catch {
+    return null
+  }
+}
+
+function applyGame(game: SudokuSavedGame) {
+  stopTimer()
+  given.value = game.given
+  board.value = game.board
+  notes.value = game.notes
+  difficulty.value = game.difficulty
+  elapsed.value = game.elapsed
+  won.value = game.won
+  history.value = []
+  selected.value = null
+  pencilMode.value = false
+  if (!won.value) startTimer()
+}
+
+function freshGame(puzzle: Board, d: Difficulty): SudokuSavedGame {
+  return { given: puzzle, board: cloneBoard(puzzle), notes: emptySudokuNotes(),
+    difficulty: d, elapsed: 0, won: isBoardComplete(puzzle) }
+}
+
+function openGame(query: unknown) {
+  pendingNew = null
+  switching.value = false
+  navigationError.value = ''
+  const linked = parseLinkedSudoku(query)
+  linkedKey = linked?.key ?? null
+  const saved = loadSaved()
+  applyGame(saved ?? freshGame(linked?.given ?? generatePuzzle('medium').puzzle, 'medium'))
+  ready.value = true
+  // Exactly one linked save: a different explicit link replaces it.
+  save(true)
+}
+
+function finishLinkedNew(intent: { key: string, game: SudokuSavedGame }) {
+  if (pendingNew !== intent || !ready.value) return
+  pendingNew = null
+  linkedKey = intent.key
+  applyGame(intent.game)
+  switching.value = false
+  save(true)
+}
+
+async function newPuzzle(d: Difficulty = difficulty.value) {
+  if (!ready.value || switching.value) return
+  navigationError.value = ''
+  const game = freshGame(generatePuzzle(d).puzzle, d)
+  if (linkedKey === null || boardToString(game.given) === linkedKey) {
+    applyGame(game)
+    save(true)
+    return
+  }
+
+  // Keep the previous game/key together until the router has committed its
+  // new URL. The watcher or navigation completion can settle this intent once.
+  const intent = { key: boardToString(game.given), game }
+  pendingNew = intent
+  switching.value = true
+  try {
+    const nextURL = new URL(window.location.href)
+    nextURL.searchParams.set('puzzle', intent.key)
+    await router.replace(nextURL.pathname + nextURL.search + nextURL.hash)
+    if (parseLinkedSudoku(browserPuzzleQuery())?.key === intent.key) {
+      finishLinkedNew(intent)
+    }
+  } catch {
+    // A cancelled/failed navigation keeps the old, still-reloadable game.
+  } finally {
+    if (pendingNew === intent) {
+      pendingNew = null
+      switching.value = false
+      navigationError.value = 'Could not start a new linked puzzle. Please try again.'
+    }
+  }
+}
+
+// Nuxt defers the actual query while hydrating generated pages. Its router
+// restores the real initial URL on app:suspense:resolve; do not initialize or
+// persist the transient bare route on mount.
+if (import.meta.client && nuxtApp.isHydrating) {
+  nuxtApp.hooks.hookOnce('app:suspense:resolve', () => {
+    hydrated = true
+    if (mounted && !ready.value) openGame(browserPuzzleQuery())
+  })
+}
 onMounted(() => {
-  if (loadFromQuery()) return
-  if (!loadSaved()) newPuzzle()
-  else if (!won.value) startTimer()
+  mounted = true
+  if (hydrated) openGame(browserPuzzleQuery())
 })
 
-watch([board, notes, elapsed, won], save, { deep: true })
+watch(() => router.currentRoute.value.fullPath, () => {
+  if (!ready.value) return
+  if (window.location.pathname.replace(/\/$/, '') !== '/tools/sudoku-player') return
+  const query = browserPuzzleQuery()
+  const nextKey = parseLinkedSudoku(query)?.key ?? null
+  if (pendingNew && pendingNew.key === nextKey) finishLinkedNew(pendingNew)
+  else if (nextKey !== linkedKey) openGame(query)
+})
+
+watch([board, notes, elapsed, won], () => save(), { deep: true })
 
 // ── Undo ───────────────────────────────────────────────────────────────────
 function pushHistory() {
@@ -175,6 +244,7 @@ function pushHistory() {
 }
 
 function undo() {
+  if (switching.value) return
   const prev = history.value.pop()
   if (!prev) return
   const wasWon = won.value
@@ -186,11 +256,12 @@ function undo() {
 
 // ── Input handling ─────────────────────────────────────────────────────────
 function selectCell(r: number, c: number) {
+  if (!ready.value || switching.value) return
   selected.value = [r, c]
 }
 
 function placeDigit(r: number, c: number, digit: number) {
-  if (isGiven(r, c) || won.value) return
+  if (!ready.value || switching.value || isGiven(r, c) || won.value) return
   pushHistory()
   if (pencilMode.value) {
     const noteRow = notes.value[r][c]
@@ -205,7 +276,7 @@ function placeDigit(r: number, c: number, digit: number) {
 }
 
 function eraseCell(r: number, c: number) {
-  if (isGiven(r, c) || won.value) return
+  if (!ready.value || switching.value || isGiven(r, c) || won.value) return
   pushHistory()
   board.value[r][c] = 0
   notes.value[r][c] = Array(9).fill('')
@@ -284,10 +355,11 @@ const difficultyColors: Record<Difficulty, string> = {
 </script>
 
 <template>
-  <main class="max-w-3xl mx-auto px-4 py-10" @keydown="onGridKey" tabindex="-1">
+  <main class="max-w-3xl mx-auto px-4 py-10" :aria-busy="!ready || switching" @keydown="onGridKey" tabindex="-1">
     <header class="mb-6">
       <h1 class="text-2xl font-bold text-gray-900 mb-1">Sudoku</h1>
       <p class="text-gray-500 text-sm">Click a cell, then press 1–9 to fill it. Arrow keys navigate. Ctrl/Cmd+Z to undo.</p>
+      <p class="text-xs text-gray-400 mt-1">Your standalone game and most recent linked puzzle are saved separately in this browser when storage is available.</p>
     </header>
 
     <!-- Top bar: difficulty + timer -->
@@ -300,6 +372,7 @@ const difficultyColors: Record<Difficulty, string> = {
             'px-3 py-1 rounded-full border text-xs font-medium capitalize transition-colors',
             difficulty === d ? difficultyColors[d] : 'border-gray-200 text-gray-400 hover:bg-gray-50',
           ]"
+          :disabled="!ready || switching"
           @click="newPuzzle(d)"
         >
           {{ d }}
@@ -310,6 +383,7 @@ const difficultyColors: Record<Difficulty, string> = {
         <span class="font-mono text-sm text-gray-600 tabular-nums">{{ timerDisplay }}</span>
         <button
           class="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700 transition-colors"
+          :disabled="!ready || switching"
           @click="newPuzzle()"
         >
           New puzzle
@@ -317,11 +391,13 @@ const difficultyColors: Record<Difficulty, string> = {
       </div>
     </div>
 
+    <p v-if="navigationError" role="alert" class="mb-3 text-sm text-red-600">{{ navigationError }}</p>
+
     <div class="flex flex-col sm:flex-row gap-6 items-start">
       <!-- Board -->
-      <div class="shrink-0">
+      <div class="w-full sm:w-auto shrink-0">
         <div
-          class="inline-grid grid-cols-9 border-2 border-gray-700 rounded-lg overflow-hidden select-none"
+          class="grid w-full max-w-[364px] sm:w-[364px] grid-cols-9 border-2 border-gray-700 rounded-lg overflow-hidden select-none"
           role="grid"
           aria-label="Sudoku board"
         >
@@ -331,11 +407,11 @@ const difficultyColors: Record<Difficulty, string> = {
                 role="gridcell"
                 :aria-label="`Row ${r}, column ${c}`"
                 :class="[
-                  'w-10 h-10 border border-gray-200 cursor-pointer relative overflow-hidden',
+                  'w-full aspect-square border border-gray-200 cursor-pointer relative overflow-hidden',
                   'focus:outline-none',
                   ...cellClass(r - 1, c - 1),
                 ]"
-                tabindex="0"
+                :tabindex="ready && !switching ? 0 : -1"
                 @click="selectCell(r - 1, c - 1)"
                 @focus="selectCell(r - 1, c - 1)"
               >
@@ -381,12 +457,13 @@ const difficultyColors: Record<Difficulty, string> = {
                 ? 'bg-amber-50 border-amber-300 text-amber-700'
                 : 'border-gray-200 text-gray-500 hover:bg-gray-50',
             ]"
+            :disabled="!ready || switching"
             @click="pencilMode = !pencilMode"
           >
             ✏️ Pencil marks {{ pencilMode ? 'ON' : 'OFF' }}
           </button>
           <button
-            :disabled="history.length === 0"
+            :disabled="switching || history.length === 0"
             class="rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors disabled:opacity-30"
             @click="undo"
           >
@@ -400,12 +477,14 @@ const difficultyColors: Record<Difficulty, string> = {
             v-for="d in [1, 2, 3, 4, 5, 6, 7, 8, 9]"
             :key="d"
             class="h-10 rounded-lg border border-gray-200 text-base font-mono font-medium text-gray-700 hover:bg-gray-100 hover:border-gray-300 transition-colors"
+            :disabled="!ready || switching"
             @click="padPress(d)"
           >
             {{ d }}
           </button>
           <button
             class="col-span-3 h-9 rounded-lg border border-gray-200 text-sm font-medium text-gray-400 hover:bg-gray-100 transition-colors"
+            :disabled="!ready || switching"
             @click="padPress(0)"
           >
             Erase
