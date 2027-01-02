@@ -30,6 +30,46 @@ describe('csvToJson', () => {
     expect(parsed[0].city).toBe('')
   })
 
+  it('rejects extra fields even when other parsed rows are valid', () => {
+    const input = 'sku,title\n0007,Album,PRIVATE_FIXTURE\n0008,Other'
+    const { output, error } = csvToJson(input)
+    expect(output).toBe('')
+    expect(error).toContain('more fields than the header in data record 1')
+    expect(error).not.toContain('PRIVATE_FIXTURE')
+  })
+
+  it('rejects extra fields following a multiline quoted record', () => {
+    const { output, error } = csvToJson('sku,title\n0007,"Album\nLive"\n0008,Other,EXTRA')
+    expect(output).toBe('')
+    expect(error).toContain('data record 2')
+  })
+
+  it.each([
+    'sku,title\n0007,"Album\n0008,PRIVATE_FIXTURE',
+    'sku,title\n0007,"Album"x\n0008,PRIVATE_FIXTURE',
+  ])('rejects malformed quotes rather than absorbing later records', (input) => {
+    const { output, error } = csvToJson(input)
+    expect(output).toBe('')
+    expect(error).toContain('malformed quoted fields')
+    expect(error).toMatch(/parser record \d+/)
+    expect(error).not.toContain('PRIVATE_FIXTURE')
+  })
+
+  it('retains valid quoted commas, newlines, escaped quotes and zero-prefixed identifiers', () => {
+    const { output, error } = csvToJson('sku,title\n0007,"Album, ""Live""\nEncore"\n0008,Other')
+    expect(error).toBeNull()
+    expect(JSON.parse(output)).toEqual([
+      { sku: '0007', title: 'Album, "Live"\nEncore' },
+      { sku: '0008', title: 'Other' },
+    ])
+  })
+
+  it('accepts a valid one-column CSV despite a delimiter-detection warning', () => {
+    const { output, error } = csvToJson('sku\n0007\n0008')
+    expect(error).toBeNull()
+    expect(JSON.parse(output)).toEqual([{ sku: '0007' }, { sku: '0008' }])
+  })
+
   it('returns empty output for empty input', () => {
     const { output, error } = csvToJson('')
     expect(output).toBe('')

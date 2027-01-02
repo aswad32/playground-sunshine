@@ -30,8 +30,9 @@ Convert CSV data to JSON and JSON arrays to CSV, directly in the browser. Handle
 ## Error Handling
 
 - CSV → JSON:
-  - If the CSV has no header row (single row only), treat the single row as data with numeric keys (`0`, `1`, `2`…).
-  - If rows have inconsistent column counts, fill missing fields with empty string `""`.
+  - The first record is the header. Valid one-column CSV with data rows is supported even when delimiter detection cannot choose a separator.
+  - Short rows are intentionally padded with empty strings `""`; rows with more fields than the header are rejected rather than dropping their additional values.
+  - Malformed or unterminated quoted fields and other fatal parser diagnostics reject the entire conversion. The message reports a data record or approximate parser record, not a physical line number, without echoing input content. No partial JSON, Copy or Download is available until the input is corrected and Convert is run again.
   - Empty input produces no output and no error.
 - JSON → CSV:
   - If the input is not valid JSON, show: "This doesn't look like valid JSON. Make sure it's a JSON array of objects."
@@ -72,7 +73,8 @@ description: 'Convert CSV to JSON or JSON to CSV directly in your browser — fr
 - Nested values are serialized to compact JSON and escaped correctly
 - Non-object rows and arrays of empty objects show an error and no output
 - CSV with quoted fields containing commas parses correctly
-- CSV with missing fields in some rows fills with empty string
+- CSV with missing fields in some rows fills with empty string; valid one-column input, quoted commas/newlines/escaped quotes and zero-prefixed strings are retained
+- Extra fields and malformed quotes (including when Papa Parse returned partial rows) fail closed with generic record diagnostics and no export; corrected input can be converted and exported locally again
 - Invalid JSON input shows error
 - JSON input that is not an array shows error
 - Empty input produces no output
